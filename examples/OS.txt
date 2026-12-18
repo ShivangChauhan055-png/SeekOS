@@ -1,0 +1,2 @@
+Deadlock occurs when processes wait on each other.
+A binary semaphore has two states.

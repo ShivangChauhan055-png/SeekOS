@@ -1,0 +1,2 @@
+A sorted array supports binary search.
+A linear search can work on an unsorted array.
