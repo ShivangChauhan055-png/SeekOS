@@ -1,14 +1,14 @@
 # SeekOS progress
 
-**Current** · P1, Java 21 command-line starter
-**Next** · P2, persistent SQLite index
+**Current** · P2, persistent SQLite index
+**Next** · P3, background updates (planned only)
 **Product** · Offline desktop search for Windows, macOS and Linux
 
 | Phase | Deliverable | Status |
 | --- | --- | --- |
 | P1 | UTF-8 folder scan, in-memory AND query, first matching line, CLI | Implemented |
-| P2 | SQLite storage, restart persistence and explicit refresh | Next |
-| P3 | Background workers, file watcher, safe updates | Planned |
+| P2 | SQLite storage, restart persistence and explicit refresh | Implemented |
+| P3 | Background workers, file watcher, safe updates | Next |
 | P4 | Java AST filters, precise code lines and text PDF page search | Planned |
 | P5 | JavaFX desktop search, preview, folder management and settings | Planned |
 | P6 | Ranking, bounded cache, dashboard and benchmarks | Planned |
@@ -24,3 +24,73 @@
 - Windows and macOS have CI jobs configured. No results on these platforms have been observed yet.
 
 For every phase record the date, changed behavior, verification commands and outcomes, limitations and the next open task. Keep the README in sync with the working version.
+
+## P2 evidence · 18 December 2026
+
+Linux x86_64, Debian OpenJDK 21.0.13.1, Maven 3.9.11. The first download via wget failed certificate validation here. The build used the wrapper's checksum-verified Maven ZIP, the environment's trusted proxy CA and temporary Maven settings outside the project. No wrapper or machine trust settings were changed.
+
+Before editing, `sh ./mvnw clean verify` passed all 8 original tests. Both original example invocations returned their expected lines. The P2 build used the same command. All 25 tests passed with zero failures, errors or skips.
+
+| Suite | Count | Checks |
+| --- | ---: | --- |
+| SearchTest | 6 | Original search semantics, traversal, errors and deletions |
+| SeekOsCliTest | 2 | Original result and exit codes |
+| SqliteIndexStoreTest | 14 | Reopen, parity, Unicode, duplicate guards, same-time edits, timestamps, mixed updates, empty/missing roots, failed reads, scoped deletion, real rollback, schema and exclusions |
+| SeekOsJarIT | 3 | Native resources, distinct JVMs with source moved, CLI errors and missing database |
+
+Commands and observed stdout from separate processes, from the project root with a fresh demo database
+
+```console
+$ sh ./mvnw clean verify
+[INFO] Tests run: 22, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+$ java -jar target/seekos.jar examples "binary search"
+Indexed 3 files | Skipped 0 | Matches 1
+Algorithms.txt:1
+$ java -jar target/seekos.jar examples "getOrDefault"
+Indexed 3 files | Skipped 0 | Matches 1
+Frequency.java:7
+$ java -jar target/seekos.jar index examples --db .local-data/demo.sqlite
+New 3 | Changed 0 | Skipped 0 | Unchanged 0 | Deleted 0 | folder-1
+$ java -jar target/seekos.jar search "binary search" --db .local-data/demo.sqlite
+Matches 1
+Algorithms.txt:1
+$ java -jar target/seekos.jar search "getOrDefault" --db .local-data/demo.sqlite
+Matches 1
+Frequency.java:7
+$ java -jar target/seekos.jar search "deadlock" --db .local-data/demo.sqlite
+Matches 1
+OS.txt:1
+$ java -jar target/seekos.jar index examples --db .local-data/demo.sqlite
+New 0 | Changed 0 | Skipped 0 | Unchanged 3 | Deleted 0 | folder-1
+```
+
+Build output above is abridged. The demo DB after repeat indexing held 1 folder, 3 files, 43 terms and 46 postings. The grouped duplicate count was 0. SQLite integrity_check returned ok and foreign_key_check returned no rows.
+
+A synthetic Linux test confirmed symlinks were ignored, a symlink root was refused, and an inaccessible child directory failed refresh while preserving the previous match. The JUnit rollback test forces SQLite to abort a posting insert after metadata and posting changes, verifies the old hash and hits, removes the trigger and retries successfully.
+
+### Changed files
+
+- Modified `pom.xml`, `README.md`, this progress log, `cli/SeekOsCli.java`, `search/FolderScanner.java` and `search/TextIndex.java`.
+- Added `search/Tokenizer.java`, `storage/IndexStore.java`, `storage/IndexSchema.java`, `storage/SqliteIndexStore.java`, `storage/FolderRefresh.java`, test files `storage/SqliteIndexStoreTest.java` and `cli/SeekOsJarIT.java`, and [PHASE2.md](PHASE2.md). Java paths start under the respective `dev/seekos` package.
+- Both original tests, wrapper, hidden configuration, examples, setup guide, prompts and CI workflow remain unchanged.
+
+### Mac verification checklist
+
+1. Follow the [README](../README.md) in a fresh copy. Confirm Java 21, both test totals, three sample matches and the unchanged count.
+2. In that disposable copy run `printf '\nprobe_unique\n' >> examples/OS.txt`. Repeat the index command. Expect one changed file. Search for `probe_unique` using the same database.
+3. Move this sample outside the root with `mv examples/OS.txt ./OS.saved`. The query still matches until a refresh. Refresh and expect one deletion and zero matches for the probe. Restore using `mv ./OS.saved examples/OS.txt` and use a fresh copy for Git work.
+4. Check Git status in your actual checkout before committing. Keep personal databases and build output out of the commit.
+
+The P2 JAR contains macOS arm64 and x86_64, Windows x86_64 and Linux x86_64 SQLite native resources. Only Linux execution was verified here. Mac M1 and Windows execution, performance, concurrent stress and installer behavior remain unverified. Explicit refresh re-reads candidate bytes. The transaction spans the refresh and concurrent writers may contend. Skipped files can show stale results. P3 is the next planned phase. No watchers or UI were implemented.
+
+Suggested commit
+
+```text
+feat(index): persist the SeekOS inverted index in SQLite
+
+Add atomic per-folder refresh and read-only search across JVM runs.
+Reuse Java tokenization and AND matching, retain the one-shot CLI,
+and verify rollback, duplicate prevention and executable JAR packaging.
+```
