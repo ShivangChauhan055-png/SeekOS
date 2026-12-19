@@ -1,6 +1,7 @@
 package dev.seekos.storage;
 
-import dev.seekos.search.FolderScanner;
+import dev.seekos.indexing.IndexingConfig;
+import dev.seekos.indexing.IndexingStats;
 import dev.seekos.search.TextIndex;
 import dev.seekos.search.Tokenizer;
 import java.io.IOException;
@@ -29,14 +30,9 @@ public final class SqliteIndexStore implements IndexStore {
 
     @Override
     public Refresh refresh(Path directory) throws IOException {
-        var scanner = new FolderScanner();
-        Path root = scanner.root(directory);
-        if (Files.exists(database, NOFOLLOW_LINKS) && !Files.isRegularFile(database, NOFOLLOW_LINKS)) {
-            throw new IOException("Choose a regular database file.");
+        try (var writer = new DatabaseWriter(database, IndexingConfig.defaults(), new IndexingStats())) {
+            return writer.refresh(directory);
         }
-        Files.createDirectories(database.getParent());
-        return transaction(true, db ->
-                new FolderRefresh(db, scanner, database.toRealPath()).run(root));
     }
 
     @Override
@@ -44,7 +40,7 @@ public final class SqliteIndexStore implements IndexStore {
         if (!Files.isRegularFile(database, NOFOLLOW_LINKS)) {
             throw new IOException("Database missing or not a regular file. Run index first.");
         }
-        return transaction(false, db -> {
+        return readSnapshot(db -> {
             var terms = Tokenizer.tokens(query);
             TextIndex matches = new TextIndex();
             boolean multipleRoots;
@@ -76,16 +72,17 @@ public final class SqliteIndexStore implements IndexStore {
         T run(Connection db) throws SQLException, IOException;
     }
 
-    /** Keep all query terms in one snapshot, and all refresh writes in one commit. */
-    private <T> T transaction(boolean write, Operation<T> operation) throws IOException {
-        String url = "jdbc:sqlite:" + database.toUri().toASCIIString() + (write ? "?mode=rwc" : "?mode=ro");
+    /** All terms must see the same committed version. */
+    private <T> T readSnapshot(Operation<T> operation) throws IOException {
+        String url = "jdbc:sqlite:" + database.toUri().toASCIIString() + "?mode=ro";
         try (Connection db = DriverManager.getConnection(url)) {
             try (var sql = db.createStatement()) {
                 sql.execute("PRAGMA foreign_keys = ON");
+                sql.execute("PRAGMA busy_timeout = 2500");
             }
             db.setAutoCommit(false);
             try {
-                IndexSchema.check(db, write);
+                IndexSchema.check(db, false);
                 T result = operation.run(db);
                 db.commit();
                 return result;

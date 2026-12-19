@@ -55,6 +55,38 @@ public final class FolderScanner {
         return walk(root, true).files();
     }
 
+    public static boolean excludedDirectory(Path directory) {
+        String name = directory.getFileName().toString().toLowerCase(Locale.ROOT);
+        return name.startsWith(".") || EXCLUDED.contains(name);
+    }
+
+    public static boolean supported(Path file) {
+        String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
+        return !name.startsWith(".") &&
+                (name.endsWith(".txt") || name.endsWith(".md") || name.endsWith(".java"));
+    }
+
+    public static boolean databaseFile(Path file, Path db) {
+        return file.equals(db) || file.equals(Path.of(db + "-journal"))
+                || file.equals(Path.of(db + "-shm")) || file.equals(Path.of(db + "-wal"));
+    }
+
+    /** A directory may have been replaced by a link after a watch key was registered. */
+    public static void checkParents(Path root, Path file) throws IOException {
+        if (!file.startsWith(root) || file.equals(root) || !file.equals(file.normalize()) || !supported(file)) {
+            throw new IOException("Outside root or unsupported path.");
+        }
+        Path parent = root;
+        if (!Files.isDirectory(root, NOFOLLOW_LINKS)) throw new IOException("Root unavailable.");
+        for (Path part : root.relativize(file.getParent())) {
+            if (part.toString().isEmpty()) continue;
+            parent = parent.resolve(part);
+            if (excludedDirectory(part) || !Files.isDirectory(parent, NOFOLLOW_LINKS)) {
+                throw new IOException("Directory changed during indexing.");
+            }
+        }
+    }
+
     private Listing walk(Path root, boolean requireComplete) throws IOException {
         class Visitor extends SimpleFileVisitor<Path> {
             final List<Path> files = new ArrayList<>();
@@ -63,16 +95,14 @@ public final class FolderScanner {
             @Override
             public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
                 if (root.equals(dir)) return CONTINUE;
-                String name = dir.getFileName().toString().toLowerCase(Locale.ROOT);
-                return name.startsWith(".") || EXCLUDED.contains(name) ? SKIP_SUBTREE : CONTINUE;
+                return excludedDirectory(dir) ? SKIP_SUBTREE : CONTINUE;
             }
 
             @Override
             public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
                 if (file.equals(root)) throw new IOException("Folder changed during scan.");
-                String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
-                if (attrs.isRegularFile() && !name.startsWith(".") &&
-                        (name.endsWith(".txt") || name.endsWith(".md") || name.endsWith(".java"))) {
+                if (Thread.currentThread().isInterrupted()) throw new IOException("Scan cancelled.");
+                if (attrs.isRegularFile() && supported(file)) {
                     files.add(file);
                 }
                 return CONTINUE;

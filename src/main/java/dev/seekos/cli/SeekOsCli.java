@@ -1,58 +1,151 @@
 package dev.seekos.cli;
 
+import dev.seekos.indexing.IndexingConfig;
+import dev.seekos.indexing.IndexingStats;
 import dev.seekos.search.FolderScanner;
 import dev.seekos.search.TextIndex;
-import dev.seekos.storage.IndexStore;
+import dev.seekos.storage.DatabaseWriter;
 import dev.seekos.storage.SqliteIndexStore;
+import dev.seekos.watch.IndexingService;
+
 import java.io.IOException;
 import java.io.PrintStream;
-import java.nio.file.FileSystemException;
-import java.nio.file.InvalidPathException;
-import java.nio.file.Path;
-import java.util.Arrays;
-import java.util.List;
+import java.nio.file.*;
+import java.util.*;
 
 public final class SeekOsCli {
+    private static final String HELP = """
+            Usage: java -jar target/seekos.jar <folder> "search terms"
+                   java -jar target/seekos.jar index <folder> --db <database> [options]
+                   java -jar target/seekos.jar search "search terms" --db <database>
+                   java -jar target/seekos.jar watch <folder> [more-folders] --db <database> [options]
+            index and watch: --threads 1..16 --queue-size 1..4096
+            watch only: --debounce-ms 1..60000 --reconcile-seconds 1..86400
+            Stop monitoring with Ctrl+C.""";
+
     public static void main(String[] args) {
         System.exit(run(args, System.out, System.err));
     }
 
     static int run(String[] args, PrintStream out, PrintStream err) {
-        boolean persistent = args.length == 4 && args[2].equals("--db")
-                && (args[0].equals("index") || args[0].equals("search"));
-        if ((!persistent && args.length != 2) || Arrays.stream(args).anyMatch(String::isBlank)) {
-            err.println("""
-                    Usage: java -jar target/seekos.jar <folder> "search terms"
-                           java -jar target/seekos.jar index <folder> --db <database>
-                           java -jar target/seekos.jar search "search terms" --db <database>""");
-            return 2;
+        if (args.length == 1 && Set.of("--help", "-h", "help").contains(args[0])) {
+            out.println(HELP);
+            return 0;
         }
         try {
-            if (!persistent) {
-                var scan = new FolderScanner().scan(Path.of(args[0]));
+            if (Arrays.stream(args).anyMatch(String::isBlank)) throw new IllegalArgumentException("Blank argument.");
+            if (args.length == 2) {
+                Path folder = Path.of(args[0]);
+                if (Set.of("watch", "index", "search").contains(args[0]) && !Files.isDirectory(folder)) {
+                    throw new IllegalArgumentException("Missing --db and database path.");
+                }
+                var scan = new FolderScanner().scan(folder);
                 out.printf("Indexed %d files | Skipped %d | ", scan.indexed(), scan.skipped());
                 printHits(scan.index().search(args[1]), out);
-            } else {
-                IndexStore store = new SqliteIndexStore(Path.of(args[3]));
-                if (args[0].equals("index")) {
-                    var result = store.refresh(Path.of(args[1]));
-                    out.printf("New %d | Changed %d | Skipped %d | Unchanged %d | Deleted %d | folder-%d%n",
-                            result.added(), result.changed(), result.skipped(), result.unchanged(),
-                            result.deleted(), result.folderId());
-                } else {
-                    printHits(store.search(args[1]), out);
+                return 0;
+            }
+            Options options = parse(args);
+            switch (args[0]) {
+                case "search" -> printHits(new SqliteIndexStore(options.database()).search(args[1]), out);
+                case "index" -> {
+                    try (var writer = new DatabaseWriter(options.database(), options.config(), new IndexingStats())) {
+                        var result = writer.refresh(Path.of(args[1]));
+                        out.printf("New %d | Changed %d | Skipped %d | Unchanged %d | Deleted %d | folder-%d%n",
+                                result.added(), result.changed(), result.skipped(), result.unchanged(),
+                                result.deleted(), result.folderId());
+                    }
                 }
+                case "watch" -> watch(options, out);
             }
             return 0;
         } catch (FileSystemException e) {
             err.println("Cannot access folder or database. Check paths and permissions.");
-            return 1;
         } catch (IOException e) {
             err.println(e.getMessage());
-            return 1;
         } catch (InvalidPathException | SecurityException e) {
             err.println("Invalid or inaccessible path.");
-            return 1;
+        } catch (IllegalArgumentException e) {
+            err.println(e.getMessage());
+            err.println(HELP);
+            return 2;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            err.println("Monitoring interrupted.");
+        }
+        return 1;
+    }
+
+    private record Options(List<Path> roots, Path database, IndexingConfig config) {}
+
+    private static Options parse(String[] args) {
+        if (args.length < 4 || !Set.of("index", "search", "watch").contains(args[0])) {
+            throw new IllegalArgumentException("Expected a command, input and database.");
+        }
+        boolean watch = args[0].equals("watch");
+        boolean search = args[0].equals("search");
+        List<Path> roots = new ArrayList<>();
+        int i = 1;
+        if (search) i++;
+        else {
+            while (i < args.length && !args[i].startsWith("--")) roots.add(Path.of(args[i++]));
+            if (roots.isEmpty() || (!watch && roots.size() != 1)) {
+                throw new IllegalArgumentException("Check the selected folders.");
+            }
+        }
+        var defaults = IndexingConfig.defaults();
+        int threads = defaults.threads(), size = defaults.queueSize();
+        int debounce = defaults.debounceMillis(), period = defaults.reconcileSeconds();
+        Path database = null;
+        Set<String> seen = new HashSet<>();
+        while (i < args.length) {
+            String flag = args[i++];
+            if (!seen.add(flag) || i == args.length || args[i].startsWith("--")) {
+                throw new IllegalArgumentException("Duplicate option or missing value.");
+            }
+            String value = args[i++];
+            if (flag.equals("--db")) {
+                database = Path.of(value);
+                continue;
+            }
+            if (search) throw new IllegalArgumentException("Search accepts only --db.");
+            try {
+                switch (flag) {
+                    case "--threads" -> threads = Integer.parseInt(value);
+                    case "--queue-size" -> size = Integer.parseInt(value);
+                    case "--debounce-ms", "--reconcile-seconds" -> {
+                        if (!watch) throw new IllegalArgumentException("Monitoring options require watch.");
+                        if (flag.equals("--debounce-ms")) debounce = Integer.parseInt(value);
+                        else period = Integer.parseInt(value);
+                    }
+                    default -> throw new IllegalArgumentException("Unknown option.");
+                }
+            } catch (NumberFormatException e) {
+                throw new IllegalArgumentException("Expected an integer option value.");
+            }
+        }
+        if (database == null || database.toAbsolutePath().normalize().getFileName() == null) {
+            throw new IllegalArgumentException("Specify --db with a file path.");
+        }
+        return new Options(roots, database, new IndexingConfig(threads, size, debounce, period));
+    }
+
+    private static void watch(Options options, PrintStream out) throws IOException, InterruptedException {
+        var service = new IndexingService(options.roots(), options.database(), options.config(), out::println);
+        Thread hook = new Thread(() -> {
+            out.println("STOPPING");
+            service.close();
+            out.println(service.state());
+        }, "seekos-shutdown");
+        Runtime.getRuntime().addShutdownHook(hook);
+        try (service) {
+            service.start();
+            service.await();
+        } finally {
+            try {
+                Runtime.getRuntime().removeShutdownHook(hook);
+            } catch (IllegalStateException shuttingDown) {
+                // A shutdown hook is already running.
+            }
         }
     }
 
