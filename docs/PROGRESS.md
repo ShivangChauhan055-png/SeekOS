@@ -1,15 +1,15 @@
 # SeekOS progress
 
-**Current** · P2, persistent SQLite index
-**Next** · P3, background updates (planned only)
+**Current** · P3, concurrent indexing and background monitoring
+**Next** · P4, structured Java and PDF search (planned only)
 **Product** · Offline desktop search for Windows, macOS and Linux
 
 | Phase | Deliverable | Status |
 | --- | --- | --- |
 | P1 | UTF-8 folder scan, in-memory AND query, first matching line, CLI | Implemented |
 | P2 | SQLite storage, restart persistence and explicit refresh | Implemented |
-| P3 | Background workers, file watcher, safe updates | Next |
-| P4 | Java AST filters, precise code lines and text PDF page search | Planned |
+| P3 | Background workers, file watcher, safe updates | Implemented |
+| P4 | Java AST filters, precise code lines and text PDF page search | Next |
 | P5 | JavaFX desktop search, preview, folder management and settings | Planned |
 | P6 | Ranking, bounded cache, dashboard and benchmarks | Planned |
 | P7 | Platform builds, installer tests and release documentation | Planned |
@@ -94,3 +94,13 @@ Add atomic per-folder refresh and read-only search across JVM runs.
 Reuse Java tokenization and AND matching, retain the one-shot CLI,
 and verify rollback, duplicate prevention and executable JAR packaging.
 ```
+
+
+## P3 evidence · 19 December 2026
+
+- The uploaded cumulative P2 archive passed 22 Surefire and 3 Failsafe tests before changes. Baseline one-shot search found Algorithms.txt at line 1.
+- Java 21 on Linux x86_64, Maven Wrapper 3.9.11. The wrapper distribution and dependencies were cached from the previous build. The final build used `sh ./mvnw clean verify` and passed 46 Surefire plus 4 Failsafe tests, with zero errors, failures and skips. The same suite was run on a fresh extraction.
+- Phase 3 preserves all 25 previous tests. It adds bounded workers, one writer, temporary staging, recursive watch, debouncing, cancellation, statistics and timer-based reconciliation. The underlying four tables remain compatible.
+- Separate JVMs verified the live Graph.java demo, clean SIGINT shutdown and restart. A 500-file burst with a one-slot queue recovered after a folder permission failure. The demo DB passed integrity and foreign-key checks.
+- [Validation and benchmark](VALIDATION.md) gives actual output, version compatibility and platform limitations. [Phase 3 design](PHASE3.md) covers class responsibilities, thread lifecycle and complexity. [Git handoff](INTEGRATION.md) lists every file change and the proposed PR.
+- Only Linux execution was verified in this session. macOS M1 and Windows validation remain open. The next planned phase is P4. There is no implementation of P4 or later phases in this release.
