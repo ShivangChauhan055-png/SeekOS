@@ -126,6 +126,7 @@ public final class IndexingService implements AutoCloseable {
                         state, result.folderId(), result.added(), result.changed(), result.skipped(),
                         result.unchanged(), result.deleted(), s.indexedFiles(), s.peakWorkers(), s.events(),
                         s.coalesced(), s.durationMillis(), s.filesPerSecond()));
+                if (!stats.diagnostics().isEmpty()) listener.accept("Diagnostics (session) " + stats.diagnostics());
             } catch (IOException e) {
                 if (stopping) return;
                 if (!batch.current().getAsBoolean()) {

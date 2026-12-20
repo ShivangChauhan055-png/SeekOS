@@ -31,21 +31,23 @@ public final class TextIndex {
             if (files == null) return List.of();
             lists.add(files);
         }
-        var smallest = Collections.min(lists, Comparator.comparingInt(Map::size));
         List<Hit> hits = new ArrayList<>();
-        for (Path path : smallest.keySet()) {
-            int line = Integer.MAX_VALUE;
-            for (var files : lists) {
-                Integer position = files.get(path);
-                if (position == null) {
-                    line = Integer.MAX_VALUE;
-                    break;
-                }
-                line = Math.min(line, position);
-            }
-            if (line != Integer.MAX_VALUE) hits.add(new Hit(path, line));
+        for (Path path : commonKeys(lists)) {
+            int line = lists.stream().mapToInt(files -> files.get(path)).min().orElseThrow();
+            hits.add(new Hit(path, line));
         }
         hits.sort(Comparator.comparing(hit -> hit.file().toString()));
         return List.copyOf(hits);
+    }
+
+    /** Works with file paths in memory and file/page identities in SQLite. */
+    public static <K> List<K> commonKeys(List<Map<K, Integer>> lists) {
+        if (lists.isEmpty()) return List.of();
+        var smallest = Collections.min(lists, Comparator.comparingInt(Map::size));
+        List<K> matches = new ArrayList<>();
+        for (K key : smallest.keySet()) {
+            if (lists.stream().allMatch(map -> map.containsKey(key))) matches.add(key);
+        }
+        return matches;
     }
 }

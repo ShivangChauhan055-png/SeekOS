@@ -1,11 +1,29 @@
 package dev.seekos.indexing;
 
 import java.time.Instant;
+import dev.seekos.extract.DocumentData;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 /** Cumulative counters count attempts, including work superseded by a newer batch. */
 public final class IndexingStats {
+    private final Map<String, AtomicLong> diagnosticCounts = new ConcurrentHashMap<>();
+
+    public void observe(DocumentData data) {
+        if (data.state() != DocumentData.State.OK) {
+            diagnosticCounts.computeIfAbsent(data.state().name(), key -> new AtomicLong()).incrementAndGet();
+        }
+    }
+
+    public Map<String, Long> diagnostics() {
+        Map<String, Long> values = new TreeMap<>();
+        diagnosticCounts.forEach((key, count) -> values.put(key, count.get()));
+        return values;
+    }
+
     private final AtomicInteger active = new AtomicInteger();
     private final AtomicInteger peak = new AtomicInteger();
     private final AtomicLong completed = new AtomicLong();

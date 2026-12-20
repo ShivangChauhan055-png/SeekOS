@@ -1,109 +1,85 @@
 # SeekOS
 
-SeekOS is a local search engine for UTF-8 notes and source files. Phase 3 adds parallel file processing and a long-running recursive watcher to the Java 21 CLI. One-shot search, explicit refresh and persistent search remain available.
+**Search Java code, notes and text PDFs across local folders.** SeekOS is an offline Java 21 CLI with a custom inverted index, SQLite persistence and recursive file monitoring. It can find a real method call, distinguish it from a declaration, or show the page of a revision PDF that contains all your keywords.
 
-[Phase 2 schema and notes](docs/PHASE2.md) · [Verification and progress](docs/PROGRESS.md) · [Original setup](docs/SETUP.md) · [Build prompts](docs/ASTRA_PROMPTS.md)
+[Architecture and query guide](docs/PHASE4.md) · [Test evidence](docs/VALIDATION.md) · [Mac and Git integration](docs/INTEGRATION.md) · [Progress](docs/PROGRESS.md)
 
-[Phase 3 architecture](docs/PHASE3.md) · [Two-terminal demo and measured results](docs/VALIDATION.md) · [Safe local Git integration](docs/INTEGRATION.md)
+## Try it
 
-## Build and run on a Mac
-
-Extract the ZIP into a fresh directory outside your Git checkout. If Safari already extracted it, open Terminal in the folder containing `pom.xml` and start at the exports. Otherwise run these commands assuming the ZIP is in Downloads.
+Use JDK 21 in the directory containing `pom.xml`. On macOS with several JDKs installed, select Java 21 first.
 
 ```sh
-work="$(mktemp -d)"
-unzip "$HOME/Downloads/SeekOS_Phase3.zip" -d "$work"
-cd "$work/SeekOS"
 export JAVA_HOME="$(/usr/libexec/java_home -v 21)"
 export PATH="$JAVA_HOME/bin:$PATH"
 java -version
 sh ./mvnw -v
 sh ./mvnw clean verify
-
-java -jar target/seekos.jar examples "binary search"
-java -jar target/seekos.jar examples "getOrDefault"
-java -jar target/seekos.jar index examples --db .local-data/demo.sqlite
-java -jar target/seekos.jar search "binary search" --db .local-data/demo.sqlite
-java -jar target/seekos.jar search "getOrDefault" --db .local-data/demo.sqlite
-java -jar target/seekos.jar search "deadlock" --db .local-data/demo.sqlite
-java -jar target/seekos.jar index examples --db .local-data/demo.sqlite
 ```
 
-This is a temporary test copy. To keep the changes, compare the files listed in [Progress](docs/PROGRESS.md) with your private checkout before copying them to a working branch. Keep your existing `.git`. In IntelliJ open the copy containing `pom.xml`, choose JDK 21 for the project and Maven runner, then reload Maven.
+On Linux run the same two wrapper commands with JDK 21 on PATH. On Windows PowerShell run `.\mvnw.cmd clean verify`. The wrapper downloads Maven 3.9.11 and required artifacts on first use. The shaded JAR includes SQLite JDBC, JavaParser and PDFBox. It needs a Java runtime and a writable temporary directory. Indexing and search work offline.
 
-**Linux** · From the project root with JDK 21 on PATH, start at `sh ./mvnw -v` above.
+```sh
+java -jar target/seekos.jar index demo --db .local-data/phase4.sqlite
+java -jar target/seekos.jar search "getOrDefault" --db .local-data/phase4.sqlite
+java -jar target/seekos.jar search "method:getOrDefault" --db .local-data/phase4.sqlite
+java -jar target/seekos.jar search "uses:HashMap calls:getOrDefault" --db .local-data/phase4.sqlite
+java -jar target/seekos.jar search "deadlock type:pdf" --db .local-data/phase4.sqlite
+```
 
-**Windows PowerShell** · From the project root use `.\mvnw.cmd clean verify`, then use the same `java -jar` commands. Quote paths containing spaces.
+On the supplied demo, ordinary text finds two files. The method declaration is in `NotesOnly.java`. The combined query finds one file.
 
-Maven Wrapper downloads Maven 3.9.11 and dependencies on first use. A first build needs network access. Once built, the executable JAR includes SQLite JDBC and its native libraries. Indexing and searching are offline. A separate database server, SQLite CLI and manual classpath setup are unnecessary. The native driver requires a usable temporary directory.
+```text
+Matches 1
+Student.java:6 | uses:HashMap@6 | calls:getOrDefault@14
+```
 
-## Check the results
+The PDF query returns two previews from `CS-Notes.pdf`, pages 1 and 4. Repeat the index command to see five unchanged files. Use the [isolated watcher walkthrough](docs/INTEGRATION.md) to edit disposable copies.
 
-- A clean build runs 46 Surefire tests and 4 Failsafe tests. The integration tests start new JVMs against the packaged JAR.
-- The one-shot commands report 3 indexed, 0 skipped and 1 match each. The two results are `Algorithms.txt:1` and `Frequency.java:7`.
-- A fresh demo database starts with `New 3 | Changed 0 | Skipped 0 | Unchanged 0 | Deleted 0 | folder-1`.
-- Persistent queries return one match each, in order, at `Algorithms.txt:1`, `Frequency.java:7` and `OS.txt:1`.
-- A repeat refresh reports `New 0 | Changed 0 | Skipped 0 | Unchanged 3 | Deleted 0 | folder-1`.
+## Search rules
 
-## How to use it
-
-| Command after `java -jar target/seekos.jar` | What happens |
+| Input | How SeekOS matches |
 | --- | --- |
-| `<folder> "words"` | Walk one folder, search in RAM and exit. No database. |
-| `index "<folder>" --db "<database>"` | Create missing DB parents, register or refresh this root in one transaction and print counts. |
-| `search "words" --db "<database>"` | Read the committed postings across all registered roots. A missing database returns an error. |
+| `binary search` | Whole words, any order, case-insensitive. Both must occur in one file or on one PDF page. |
+| `type:java`, `type:txt`, `type:md`, `type:pdf` | Filter by extension. A type alone lists each matching file once. |
+| `class:Student method:binarySearch` | Both declarations in one source file. |
+| `uses:PriorityQueue`, `calls:sort`, `imports:java.util.HashMap` | Exact Java names in the requested syntax category. |
+| `type:pdf deadlock binary` | No results in the demo. The terms occur on separate pages. |
 
-Use the same DB path for another `index` command to add another folder. Each index summary gives a label such as `folder-2`. With several registered folders, hits use these labels as virtual prefixes to distinguish identical relative paths. The label is not part of the real filename. Explicitly indexed overlapping roots are independent. A watch session requires disjoint roots. Results are sorted by displayed path.
+Separate operands with spaces. Quote the entire query in your shell. Java names are case-sensitive. Operators and file types ignore case. A colon introduces a filter. No phrase search, ranking or type resolution. A receiver and a type in the same file may be unrelated. See `java -jar target/seekos.jar --help` for all operators.
 
-## Monitor folders
-
-Start from the built project root. In terminal 1 run one of these commands.
-
-```sh
-java -jar target/seekos.jar watch examples --db .local-data/demo.sqlite
-java -jar target/seekos.jar watch examples --db .local-data/demo.sqlite --threads 4 --queue-size 100 --debounce-ms 400 --reconcile-seconds 60
-```
-
-Wait for WATCHING, then open a second terminal in the same project and run the command below. See the [isolated Graph.java demo](docs/VALIDATION.md) to test creates, edits, deletions and restart without changing the examples.
+## Three ways to index
 
 ```sh
-java -jar target/seekos.jar search "binary search" --db .local-data/demo.sqlite
+java -jar target/seekos.jar examples "binary search"
+java -jar target/seekos.jar index examples --db .local-data/demo.sqlite
+java -jar target/seekos.jar search "deadlock" --db .local-data/demo.sqlite
+java -jar target/seekos.jar watch examples --db .local-data/demo.sqlite --threads 4 --queue-size 100 --debounce-ms 400
 ```
 
-Use `watch "Study Notes" "Code Samples" --db .local-data/notes.sqlite` for multiple independent existing folders. Watch registers the tree before scanning. It groups saves, checks disk state, retries failed reads and reconciles periodically. Event delivery varies by platform. Wait for a committed WATCHING summary before checking results. Ctrl+C stops the service. Pending changes are reconciled next time. A failed initial registration exits with code 1. Use `java -jar target/seekos.jar --help` for syntax.
+- The legacy two-argument command scans UTF-8 text, Markdown and Java in memory. It prints `Algorithms.txt:1` for the first example.
+- `index` refreshes one root. Repeat with a second folder and the same DB to add it. `search` uses the last committed index across all registered folders, including after restart. Multiple roots get virtual prefixes such as `folder-2`.
+- `watch` accepts one or more disjoint roots. It registers directories, reconciles, processes saves and repairs missed events periodically. Search in another terminal. Wait for WATCHING after a save. Ctrl+C ends monitoring. Pending changes can be recovered at restart.
 
-| Option | Default | Range | Commands |
-| --- | --- | --- | --- |
-| --threads | Available processors minus one, clamped to 1–4 | 1–16 | index, watch |
-| --queue-size | 64 | 1–4096 | index, watch |
-| --debounce-ms | 400 | 1–60000 | watch |
-| --reconcile-seconds | 60 | 1–86400 | watch |
+| Option | Default | Range |
+| --- | --- | --- |
+| `--threads` | CPUs minus one, clamped to 1–4 | 1–16 |
+| `--queue-size` | 64 | 1–4096 |
+| `--debounce-ms` (watch) | 400 | 1–60000 |
+| `--reconcile-seconds` (watch) | 60 | 1–86400 |
 
-Use one watcher per database when possible. Each batch has a single writer. Independent readers use their own connections. The database stays at schema version 1. SQLite WAL mode is requested for local disks. Keep the database and its sidecars together. Avoid network shares.
+## Upgrading an existing index
 
-### Search and refresh rules
+Stop older writers. Make a consistent backup with all connections closed. Run Phase 4 `index` or `watch` once for **each original folder** against its existing DB. The first writer upgrades schema 1 to 2 transactionally. It marks old Java rows for analysis even with identical bytes. Other roots keep ordinary search and receive symbols when refreshed. Older binaries cannot use v2. The [migration guide](docs/PHASE4.md) covers recovery.
 
-- Whole tokens use Unicode letters, marks, numbers and underscores with locale-independent lowercase. AND requires all distinct terms in the same file. They may be on different lines. The earliest matching line among the terms is displayed. Quotes group shell arguments. They do not enable phrase search.
-- Only explicitly selected folders are walked. UTF-8 TXT, MD and Java files up to and including 2 MiB are eligible. Java files are plain text, including comments. SeekOS never executes indexed code.
-- Hidden dot descendants, build, target, node_modules, out, symbolic links, unsupported formats, the selected database and its sidecars are ignored. Unreadable, oversized or invalid UTF-8 candidates count as skipped. A skipped candidate keeps its last good entry, so it may show a stale match. A failed folder traversal cancels the refresh.
-- Every explicit refresh hashes eligible file bytes. Only new or changed content gets tokenized and written to postings. A timestamp-only change updates metadata. Renaming a file within a root appears as one deletion and one addition. A missing root keeps the previous index. A successfully scanned empty root clears its previous files.
-- Search sees the last commit. Run `watch` for automatic updates or repeat `index` manually. No UI, ranking, structured code queries, PDF search, OCR or semantic search.
-- Exit codes are 0 for success including zero matches, 1 for storage or folder errors, and 2 for invalid arguments. The legacy two-argument syntax remains valid even for folders named `index` or `search`.
+## Limits and privacy
 
-## Privacy and reset
+- UTF-8 text files have a 2 MiB cap. A malformed Java file can still match text. It contributes no partial symbols. Hidden descendants, links, build output, dependencies and the database sidecars are excluded.
+- The default PDF ceilings are 32 MiB, 300 pages, 64,000 characters per page and 1,000,000 per document. [Configure the limits](docs/PHASE4.md) with JVM properties. Scans without text have no keyword hits. Encrypted, malformed and over-limit documents can be rejected. PDFBox may recover some damaged files.
+- Failed file reads can leave previously committed results visible. A partial traversal cancels publication. Reconcile after permission changes. Watch timing depends on the OS.
+- Use a local disk and one watcher per DB. SQLite stores paths, words, line references, Java symbols and **extracted PDF text in plaintext**. Keep the DB, WAL, SHM, temporary files and logs private. Use a separate index for demos. Exit codes are 0 for success, 1 for I/O or storage errors and 2 for usage errors.
 
-Use a dedicated local database, ideally outside the source tree. The unencrypted file contains absolute root paths, relative names, metadata, term vocabulary and line references. Avoid indexing secrets. Keep the database, its sidecars and private search output out of Git and screenshots. Share only synthetic fixtures.
+## Project history
 
-To remove **all** indexed data for a database, close SeekOS and any SQLite viewers, then remove that dedicated database and any matching `-journal`, `-wal`, `-shm` files. For the generated demo only, from the project root after checking the names, use the following interactive command. Confirm only your disposable index files.
+[Original setup](docs/SETUP.md) · [SQLite design](docs/PHASE2.md) · [Concurrency](docs/PHASE3.md) · [Engineering prompts](docs/ASTRA_PROMPTS.md)
 
-```sh
-rm -i .local-data/demo.sqlite
-```
-
-Source files stay in place. Re-index to recreate the database. To drop just one root in this phase, rebuild a fresh DB from the roots you want to keep. There is no per-root removal command. A busy database or a failed write returns an error. Close competing writers and retry. Keep the old DB if its schema is unsupported and start a separate one.
-
-## Project support
-
-The original GitHub Actions workflow runs the wrapper on Linux, Windows and macOS. The [verification record](docs/PROGRESS.md) distinguishes tests executed here from configured jobs. The original setup guide describes the eight-test Phase 1 baseline.
-
-The mvnw and mvnw.cmd scripts come from the Apache Maven Wrapper 3.3.4 only-script distribution. See .mvn/wrapper/LICENSE.txt for its Apache 2.0 license. Wrapper source and usage are available at [Apache Maven Wrapper](https://maven.apache.org/wrapper/).
+GitHub Actions is configured for Linux, Windows and macOS on Temurin 21. The recorded Phase 4 runs were on Linux x86_64. GUI, OCR, AI search and installers remain future work. The included Apache Maven Wrapper 3.3.4 scripts use the [Apache 2.0 license](.mvn/wrapper/LICENSE.txt).

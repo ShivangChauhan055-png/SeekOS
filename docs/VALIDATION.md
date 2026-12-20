@@ -1,4 +1,119 @@
-# Phase 3 verification and Mac demo
+# Phase 4 validation · 20 December 2026
+
+## Build evidence
+
+Debian GNU/Linux 13, x86_64, Debian OpenJDK 21.0.13.1 and Maven 3.9.11 through the wrapper. Dependencies used a local Maven cache and temporary network settings outside the release. No Mac, Windows or remote CI execution was observed. These are functional checks. There is no performance claim.
+
+The uploaded Phase 3 archive passed 46 Surefire and 4 Failsafe tests before editing. The new code passed the following complete build.
+
+```console
+$ sh ./mvnw clean verify
+[INFO] Tests run: 70, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+```
+
+| New suite | Count | Main checks |
+| --- | ---: | --- |
+| JavaAnalyzerTest | 4 | Java 21 patterns, declaration kinds, calls, qualified names, generics, empty partial results |
+| SearchQueryTest | 3 | Unicode names, whole words, repeated filters, import wildcards, invalid syntax |
+| CodeSearchTest | 7 | AND evidence, fallback, updates, duplicate guards, parallel roots, v1 upgrade, forced DDL and publication rollback |
+| PdfSearchTest | 10 | Real generated PDFs, blank pages, excerpts, case, cleanup, image-only, encrypted and corrupt files, limits, automatic updates for both formats |
+| Phase4JarIT | 2 | Distinct JVMs running the shaded JAR with sources moved, CLI help and error exits |
+
+The previous 50 tests remain unchanged. The 26 additions bring the total to 76. Tests use temporary directories and synthetic data. Watch tests poll conditions against a deadline.
+
+## Reproduce the CLI checks
+
+From the built checkout, use fresh demo databases. A previous index changes the counts.
+
+```sh
+java -jar target/seekos.jar examples "binary search"
+java -jar target/seekos.jar index examples --db .local-data/demo.sqlite
+java -jar target/seekos.jar search "deadlock" --db .local-data/demo.sqlite
+java -jar target/seekos.jar index demo --db .local-data/p4.sqlite
+for q in "uses:HashMap" "calls:getOrDefault" "getOrDefault" "method:getOrDefault" "class:Student" "method:binarySearch" "uses:HashMap calls:getOrDefault" "type:java uses:PriorityQueue" "imports:java.util.HashMap" "deadlock type:pdf" "deadlock binary type:pdf" "binary search" "type:pdf"
+do
+  echo "> $q"
+  java -jar target/seekos.jar search "$q" --db .local-data/p4.sqlite
+done
+java -jar target/seekos.jar index demo --db .local-data/p4.sqlite
+```
+
+Original examples still return `Algorithms.txt:1` and `OS.txt:1`. The following is the demo output. The first PDFBox run can also log local font-cache information on stderr.
+
+```text
+New 5 | Changed 0 | Skipped 0 | Unchanged 0 | Deleted 0 | folder-1
+> uses:HashMap
+Matches 1
+Student.java:6 | uses:HashMap@6
+> calls:getOrDefault
+Matches 1
+Student.java:14 | calls:getOrDefault@14
+> getOrDefault
+Matches 2
+NotesOnly.java:3
+Student.java:14
+> method:getOrDefault
+Matches 1
+NotesOnly.java:4 | method:getOrDefault@4
+> class:Student
+Matches 1
+Student.java:5 | class:Student@5
+> method:binarySearch
+Matches 1
+Student.java:17 | method:binarySearch@17
+> uses:HashMap calls:getOrDefault
+Matches 1
+Student.java:6 | uses:HashMap@6 | calls:getOrDefault@14
+> type:java uses:PriorityQueue
+Matches 1
+Student.java:7 | uses:PriorityQueue@7
+> imports:java.util.HashMap
+Matches 1
+Student.java:2 | imports:java.util.HashMap@2
+> deadlock type:pdf
+Matches 2
+File: CS-Notes.pdf
+Page: 1
+Preview: …/ REVISION CARDS 01 / 04 Operating Systems Deadlock occurs when two or more processes wait indefinitely for resources held by each other. Example: process A ho…
+File: CS-Notes.pdf
+Page: 4
+Preview: …/ 04 Lock Ordering A lock order can prevent deadlock. If every worker requests resources in the same order, circular wait cannot form. Ask both workers to acqui…
+> deadlock binary type:pdf
+Matches 0
+> binary search
+Matches 2
+File: CS-Notes.pdf
+Page: 2
+Preview: SEEKOS / REVISION CARDS 02 / 04 Binary Search Binary search compares a target with the middle value of a sorted range. Each comparison eliminates about half the…
+Revision.md:2
+> type:pdf
+Matches 1
+CS-Notes.pdf
+New 0 | Changed 0 | Skipped 0 | Unchanged 5 | Deleted 0 | folder-1
+```
+
+## Migration, recovery and live processes
+
+- A copy of a database created by the original P3 JAR could answer `getOrDefault` at `Frequency.java:7` before migration. A structured query requested an upgrade. Refreshing unchanged `examples` using P4 reported `New 0 | Changed 1 | Skipped 0 | Unchanged 2 | Deleted 0 | folder-1`. The query `uses:HashMap` then returned `Frequency.java:5 | uses:HashMap@5`. A second pass reported all three unchanged.
+- On Linux a disposable indexed PDF had its read permission removed. The next refresh reported one skipped input and retained the two existing page hits. Restoring access produced one unchanged input. This behavior can show stale data until the next successful read.
+- A separate watch JVM ran on a temporary folder. Search JVMs read the same SQLite database after each committed change. See [the exact Mac commands](INTEGRATION.md). After Ctrl+C via SIGINT, both the watcher and the restart printed STOPPING and STOPPED and returned signal status 130. SQLite reported `integrity_check = ok`, no foreign-key violations and zero remaining files.
+
+| Action | Query | Observed result |
+| --- | --- | --- |
+| Create Graph.java and Revision.pdf | `uses:PriorityQueue` | `Graph.java:1 \| uses:PriorityQueue@1` |
+| Same batch | `deadlock type:pdf` | Revision.pdf, pages 1 and 4 |
+| Edit Java and rename PDF | `uses:HashMap` | `Graph.java:1 \| uses:HashMap@1` |
+| Same batch | `uses:PriorityQueue` | Matches 0 |
+| Same batch | `deadlock type:pdf` | OS.pdf, pages 1 and 4 |
+| Delete both and restart | `uses:HashMap` and `deadlock type:pdf` | Matches 0 before and after restart |
+
+## Prior release record
+
+The archived P3 commands, counts and benchmark below describe the P3 binary. Use the P4 commands above for the current build.
+
+## Phase 3 verification and Mac demo
 
 ## What was run
 

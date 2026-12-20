@@ -40,6 +40,8 @@ public final class FolderScanner {
         int indexed = 0;
         int skipped = listing.skipped();
         for (Path file : listing.files()) {
+            // The two-argument P1 scan is a UTF-8 text demo. PDF search uses the persistent index.
+            if (file.toString().toLowerCase(Locale.ROOT).endsWith(".pdf")) continue;
             try {
                 index.add(root.relativize(file), read(file).lines());
                 indexed++;
@@ -63,7 +65,7 @@ public final class FolderScanner {
     public static boolean supported(Path file) {
         String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
         return !name.startsWith(".") &&
-                (name.endsWith(".txt") || name.endsWith(".md") || name.endsWith(".java"));
+                (name.endsWith(".txt") || name.endsWith(".md") || name.endsWith(".java") || name.endsWith(".pdf"));
     }
 
     public static boolean databaseFile(Path file, Path db) {

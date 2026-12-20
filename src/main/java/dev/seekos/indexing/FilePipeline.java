@@ -94,11 +94,13 @@ public final class FilePipeline implements AutoCloseable {
                 Result result = null;
                 try {
                     result = processor.apply(task);
+                    stats.observe(result.data());
                 } catch (RuntimeException failure) {
                     if (Thread.currentThread().isInterrupted()) return;
                     result = task.empty(Status.SKIPPED);
                 } finally {
-                    stats.finished(result != null && result.status() != Status.SKIPPED);
+                    stats.finished(result != null && result.status() != Status.SKIPPED
+                            && result.status() != Status.REJECTED);
                 }
                 results.put(result);
             }
