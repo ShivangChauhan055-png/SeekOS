@@ -1,0 +1,2 @@
+Check each Java method declaration and invocation separately.
+Compare notes with the operating systems chapter.

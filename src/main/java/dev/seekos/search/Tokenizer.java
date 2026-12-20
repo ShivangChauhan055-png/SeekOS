@@ -21,6 +21,23 @@ public final class Tokenizer {
         return terms;
     }
 
+    /** Bound the preview and center it on the first query token found on this page. */
+    public static String snippet(String text, Set<String> terms) {
+        var match = WORD.matcher(text);
+        int anchor = 0;
+        while (match.find()) {
+            if (terms.contains(match.group().toLowerCase(Locale.ROOT))) {
+                anchor = match.start();
+                break;
+            }
+        }
+        int start = Math.max(0, anchor - 44);
+        int end = Math.min(text.length(), start + 160);
+        if (start > 0 && Character.isLowSurrogate(text.charAt(start))) start--;
+        if (end < text.length() && Character.isLowSurrogate(text.charAt(end))) end--;
+        return (start > 0 ? "…" : "") + text.substring(start, end).strip() + (end < text.length() ? "…" : "");
+    }
+
     public static Map<String, Integer> firstLines(List<String> lines) {
         Map<String, Integer> first = new HashMap<>();
         for (int i = 0; i < lines.size(); i++) {

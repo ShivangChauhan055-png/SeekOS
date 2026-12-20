@@ -4,6 +4,8 @@ import dev.seekos.indexing.IndexingConfig;
 import dev.seekos.indexing.IndexingStats;
 import dev.seekos.search.FolderScanner;
 import dev.seekos.search.TextIndex;
+import dev.seekos.search.SearchResult;
+import dev.seekos.extract.PdfLimits;
 import dev.seekos.storage.DatabaseWriter;
 import dev.seekos.storage.SqliteIndexStore;
 import dev.seekos.watch.IndexingService;
@@ -21,6 +23,14 @@ public final class SeekOsCli {
                    java -jar target/seekos.jar watch <folder> [more-folders] --db <database> [options]
             index and watch: --threads 1..16 --queue-size 1..4096
             watch only: --debounce-ms 1..60000 --reconcile-seconds 1..86400
+            Persistent search: use whole words and filters separated by spaces (AND).
+            type:java | type:pdf | type:md | type:txt
+            Java names are case-sensitive: class:Student interface:Worker enum:Mode record:Pair
+            method:binarySearch constructor:Student variable:counts calls:getOrDefault
+            uses:HashMap new:HashMap imports:java.util.HashMap
+            Example: search "deadlock type:pdf" --db data.sqlite
+            PDF limits: -Dseekos.pdf.maxMiB=32 -Dseekos.pdf.maxPages=300 -Dseekos.pdf.maxChars=1000000
+            -Dseekos.pdf.pageChars=64000 -Dseekos.pdf.cacheMiB=4 (place properties before -jar).
             Stop monitoring with Ctrl+C.""";
 
     public static void main(String[] args) {
@@ -45,14 +55,17 @@ public final class SeekOsCli {
                 return 0;
             }
             Options options = parse(args);
+            if (!args[0].equals("search")) PdfLimits.configured();
             switch (args[0]) {
-                case "search" -> printHits(new SqliteIndexStore(options.database()).search(args[1]), out);
+                case "search" -> printResults(new SqliteIndexStore(options.database()).searchDetailed(args[1]), out);
                 case "index" -> {
-                    try (var writer = new DatabaseWriter(options.database(), options.config(), new IndexingStats())) {
+                    var stats = new IndexingStats();
+                    try (var writer = new DatabaseWriter(options.database(), options.config(), stats)) {
                         var result = writer.refresh(Path.of(args[1]));
                         out.printf("New %d | Changed %d | Skipped %d | Unchanged %d | Deleted %d | folder-%d%n",
                                 result.added(), result.changed(), result.skipped(), result.unchanged(),
                                 result.deleted(), result.folderId());
+                        if (!stats.diagnostics().isEmpty()) err.println("Diagnostics " + stats.diagnostics());
                     }
                 }
                 case "watch" -> watch(options, out);
@@ -145,6 +158,23 @@ public final class SeekOsCli {
                 Runtime.getRuntime().removeShutdownHook(hook);
             } catch (IllegalStateException shuttingDown) {
                 // A shutdown hook is already running.
+            }
+        }
+    }
+
+    private static void printResults(List<SearchResult> hits, PrintStream out) {
+        out.printf("Matches %d%n", hits.size());
+        for (var hit : hits) {
+            if (hit.page() != null) {
+                out.printf("File: %s%nPage: %d%nPreview: %s%n", hit.file(), hit.page(), hit.preview());
+            } else if (hit.line() == null) {
+                out.println(hit.file());
+            } else {
+                out.printf("%s:%d", hit.file(), hit.line());
+                for (var match : hit.symbols()) {
+                    out.printf(" | %s:%s@%d", match.category(), match.name(), match.line());
+                }
+                out.println();
             }
         }
     }

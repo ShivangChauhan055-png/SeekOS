@@ -1,6 +1,9 @@
 package dev.seekos.storage;
 
 import dev.seekos.indexing.*;
+import dev.seekos.extract.DocumentData;
+import dev.seekos.extract.PdfLimits;
+import static dev.seekos.storage.DocumentStage.update;
 import dev.seekos.search.FolderScanner;
 
 import java.io.IOException;
@@ -17,6 +20,7 @@ final class FolderRefresh {
     private final FilePipeline pipeline;
     private final IndexingStats stats;
     private final FolderScanner scanner = new FolderScanner();
+    private final String pdfProfile = PdfLimits.configured().toString();
     private int added, changed, skipped, unchanged, deleted;
 
     FolderRefresh(Path database, FilePipeline pipeline, IndexingStats stats) {
@@ -69,7 +73,8 @@ final class FolderRefresh {
             db.setAutoCommit(true);
             sql.execute("PRAGMA journal_mode = WAL");
             sql.execute("PRAGMA temp_store = FILE");
-            sql.execute("CREATE TEMP TABLE delta(path TEXT PRIMARY KEY, kind TEXT, size INTEGER, mtime INTEGER, hash BLOB)");
+            sql.execute("CREATE TEMP TABLE delta(path TEXT PRIMARY KEY, kind TEXT, size INTEGER, mtime INTEGER, hash BLOB, type TEXT, analysis TEXT, profile TEXT)");
+            DocumentStage.create(sql);
             sql.execute("CREATE TEMP TABLE tokens(path TEXT, word TEXT, line INTEGER)");
         }
     }
@@ -80,7 +85,7 @@ final class FolderRefresh {
             throws SQLException {
         var previous = new HashMap<String, Previous>();
         if (folder == 0) return previous;
-        String sql = "SELECT relative_path, sha256, modified_ms FROM files WHERE folder_id = ?"
+        String sql = "SELECT relative_path, sha256, modified_ms, file_type, analysis_state, pdf_profile FROM files WHERE folder_id = ?"
                 + (full ? "" : " AND relative_path = ?");
         try (var query = db.prepareStatement(sql)) {
             query.setLong(1, folder);
@@ -88,7 +93,11 @@ final class FolderRefresh {
                 if (!full) query.setString(2, root.relativize(paths.get(i)).toString());
                 try (var rows = query.executeQuery()) {
                     while (rows.next()) {
-                        previous.put(rows.getString(1), new Previous(rows.getBytes(2), rows.getLong(3)));
+                        // A pending legacy Java row needs one AST pass even if its bytes are unchanged.
+                        boolean pending = "PENDING".equals(rows.getString(5))
+                                || ("pdf".equals(rows.getString(4)) && !pdfProfile.equals(rows.getString(6)));
+                        byte[] digest = pending ? new byte[0] : rows.getBytes(2);
+                        previous.put(rows.getString(1), new Previous(digest, rows.getLong(3)));
                     }
                 }
             }
@@ -103,7 +112,7 @@ final class FolderRefresh {
             Operation op = batch.changes().getOrDefault(file, Operation.REINDEX);
             return new IndexingTask(root, file, op, batch.generation(), old == null ? null : old.digest());
         });
-        try (var delta = db.prepareStatement("INSERT INTO delta VALUES(?, ?, ?, ?, ?)");
+        try (var delta = db.prepareStatement("INSERT INTO delta VALUES(?, ?, ?, ?, ?, ?, ?, ?)");
              var token = db.prepareStatement("INSERT INTO tokens VALUES(?, ?, ?)");
              var remove = db.prepareStatement("INSERT INTO delta(path, kind) VALUES(?, 'delete')")) {
             pipeline.run(tasks.iterator(), result -> {
@@ -112,7 +121,7 @@ final class FolderRefresh {
                 Previous old = previous.remove(path);
                 switch (result.status()) {
                     case SKIPPED -> { skipped++; return; }
-                    case ABSENT -> {
+                    case REJECTED, ABSENT -> {
                         if (old != null) markDeleted(remove, path);
                         return;
                     }
@@ -128,7 +137,12 @@ final class FolderRefresh {
                 delta.setLong(3, result.size());
                 delta.setLong(4, result.modified());
                 delta.setBytes(5, result.hash());
+                String type = DocumentData.type(path);
+                delta.setString(6, type);
+                delta.setString(7, result.data().state().name());
+                delta.setString(8, type.equals("pdf") ? pdfProfile : "");
                 delta.executeUpdate();
+                DocumentStage.stage(db, path, result.data());
                 for (var word : result.words().entrySet()) {
                     if (Thread.currentThread().isInterrupted()) throw new SQLException("Cancelled.");
                     token.setString(1, path);
@@ -186,10 +200,13 @@ final class FolderRefresh {
                     """);
         }
         update(db, folder, """
-                INSERT INTO files(folder_id, relative_path, size_bytes, modified_ms, sha256)
-                SELECT ?, path, size, mtime, hash FROM delta WHERE kind <> 'delete'
+                INSERT INTO files(folder_id, relative_path, size_bytes, modified_ms, sha256, file_type, analysis_state, pdf_profile)
+                SELECT ?, path, size, mtime, hash, type, analysis, profile FROM delta WHERE kind <> 'delete'
                 ON CONFLICT(folder_id, relative_path) DO UPDATE SET
-                    size_bytes = excluded.size_bytes, modified_ms = excluded.modified_ms, sha256 = excluded.sha256
+                    size_bytes = excluded.size_bytes, modified_ms = excluded.modified_ms, sha256 = excluded.sha256,
+                    file_type = excluded.file_type, pdf_profile = excluded.pdf_profile,
+                    analysis_state = CASE WHEN files.sha256 = excluded.sha256 AND files.analysis_state <> 'PENDING'
+                        AND files.pdf_profile = excluded.pdf_profile THEN files.analysis_state ELSE excluded.analysis_state END
                 """);
         if (changed > 0) {
             update(db, folder, """
@@ -200,9 +217,10 @@ final class FolderRefresh {
         }
         if (added + changed > 0) {
             try (var words = db.prepareStatement(
-                    "INSERT INTO terms(word) SELECT DISTINCT word FROM tokens WHERE true ON CONFLICT(word) DO NOTHING")) {
+                    "INSERT INTO terms(word) SELECT word FROM tokens UNION SELECT word FROM page_words WHERE true ON CONFLICT(word) DO NOTHING")) {
                 words.executeUpdate();
             }
+            DocumentStage.replace(db, folder);
             update(db, folder, """
                     INSERT INTO postings(term_id, file_id, first_line)
                     SELECT t.id, f.id, x.line FROM tokens x
@@ -213,16 +231,10 @@ final class FolderRefresh {
         if (changed + deleted > 0) {
             try (var cleanup = db.prepareStatement("""
                     DELETE FROM terms WHERE NOT EXISTS (SELECT 1 FROM postings WHERE term_id = terms.id)
+                        AND NOT EXISTS (SELECT 1 FROM page_postings WHERE term_id = terms.id)
                     """)) {
                 cleanup.executeUpdate();
             }
-        }
-    }
-
-    private void update(Connection db, long folder, String sql) throws SQLException {
-        try (var query = db.prepareStatement(sql)) {
-            query.setLong(1, folder);
-            query.executeUpdate();
         }
     }
 

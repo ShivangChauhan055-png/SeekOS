@@ -1,7 +1,7 @@
 # SeekOS progress
 
-**Current** · P3, concurrent indexing and background monitoring
-**Next** · P4, structured Java and PDF search (planned only)
+**Current** · P4, Java syntax and PDF page search
+**Next** · P5, desktop interface (planned only)
 **Product** · Offline desktop search for Windows, macOS and Linux
 
 | Phase | Deliverable | Status |
@@ -9,7 +9,7 @@
 | P1 | UTF-8 folder scan, in-memory AND query, first matching line, CLI | Implemented |
 | P2 | SQLite storage, restart persistence and explicit refresh | Implemented |
 | P3 | Background workers, file watcher, safe updates | Implemented |
-| P4 | Java AST filters, precise code lines and text PDF page search | Next |
+| P4 | Java AST filters, precise code lines and text PDF page search | Implemented |
 | P5 | JavaFX desktop search, preview, folder management and settings | Planned |
 | P6 | Ranking, bounded cache, dashboard and benchmarks | Planned |
 | P7 | Platform builds, installer tests and release documentation | Planned |
@@ -103,4 +103,12 @@ and verify rollback, duplicate prevention and executable JAR packaging.
 - Phase 3 preserves all 25 previous tests. It adds bounded workers, one writer, temporary staging, recursive watch, debouncing, cancellation, statistics and timer-based reconciliation. The underlying four tables remain compatible.
 - Separate JVMs verified the live Graph.java demo, clean SIGINT shutdown and restart. A 500-file burst with a one-slot queue recovered after a folder permission failure. The demo DB passed integrity and foreign-key checks.
 - [Validation and benchmark](VALIDATION.md) gives actual output, version compatibility and platform limitations. [Phase 3 design](PHASE3.md) covers class responsibilities, thread lifecycle and complexity. [Git handoff](INTEGRATION.md) lists every file change and the proposed PR.
-- Only Linux execution was verified in this session. macOS M1 and Windows validation remain open. The next planned phase is P4. There is no implementation of P4 or later phases in this release.
+- Only Linux execution was verified in this session. macOS M1 and Windows validation remain open. At the P3 milestone, Java syntax and PDF indexing were still planned.
+
+## P4 evidence · 20 December 2026
+
+- The uploaded P3 baseline passed 46 Surefire and 4 Failsafe tests. All ten original test files remain byte-identical. The P4 build passed 70 Surefire and 6 Failsafe tests on Linux x86_64 with Debian OpenJDK 21.0.13.1. Both builds used `sh ./mvnw clean verify`.
+- Added JavaParser 3.28.2, PDFBox 3.0.8, typed result data, AND filters, page previews and schema v2. The original queues, event handling, single writer and custom postings remain in use.
+- Verified a real P3 database upgrade, CLI searches after source moves, two-terminal watch behaviour, SIGINT and restart. A permission-denied PDF retained its last committed data. See [validation](VALIDATION.md).
+- [Architecture](PHASE4.md) includes the ER diagram and migration contract. [Integration](INTEGRATION.md) includes the release delta, Mac commands and PR details.
+- Remaining validation includes macOS arm64 and Windows. The next planned project milestone is the GUI. This build stays on the CLI.
