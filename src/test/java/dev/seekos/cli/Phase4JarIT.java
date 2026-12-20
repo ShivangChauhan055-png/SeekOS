@@ -18,7 +18,9 @@ class Phase4JarIT {
     private String launch(int exit, String... args) throws Exception {
         String launcher = System.getProperty("os.name").startsWith("Windows") ? "java.exe" : "java";
         Path java = Path.of(System.getProperty("java.home"), "bin", launcher);
-        var command = new ArrayList<>(List.of(java.toString(), "-jar", jar.toString()));
+        var command = new ArrayList<>(List.of(java.toString(),
+                "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8",
+                "-jar", jar.toString()));
         command.addAll(List.of(args));
         Path output = temp.resolve("process.log");
         Process child = new ProcessBuilder(command).directory(temp.toFile()).redirectErrorStream(true)
