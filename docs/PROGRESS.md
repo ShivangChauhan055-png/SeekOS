@@ -1,7 +1,7 @@
 # SeekOS progress
 
-**Current** · P5, JavaFX desktop search and readers
-**Next** · P6, ranking and measurement (planned only)
+**Current** · P6, relevance, session cache and measurement
+**Next** · P7, distribution and native verification (planned only)
 **Product** · Offline desktop search for Windows, macOS and Linux
 
 | Phase | Deliverable | Status |
@@ -11,7 +11,7 @@
 | P3 | Background workers, file watcher, safe updates | Implemented |
 | P4 | Java AST filters, precise code lines and text PDF page search | Implemented |
 | P5 | JavaFX desktop search, preview, folder management and settings | Implemented |
-| P6 | Ranking, bounded cache, dashboard and benchmarks | Planned |
+| P6 | Ranking, bounded cache, dashboard and benchmarks | Implemented |
 | P7 | Platform builds, installer tests and release documentation | Planned |
 | Later | DOCX, OCR, global shortcut, optional local semantic search, separate download site | Backlog |
 
@@ -119,3 +119,11 @@ and verify rollback, duplicate prevention and executable JAR packaging.
 - The desktop runs with `sh ./mvnw javafx:run`. A JavaFX session on Linux exercised both themes, full readers, real Java and PDF queries, narrow layouts, monitoring and profile restoration. [Design](DESIGN.md) describes the visual checks.
 - Phase 5 retained SQLite schema v2. An isolated application directory holds preferences, saved paths and optional query history. CLI packaging remains separate.
 - [Runbook](PHASE5.md) · [Architecture](UI_ARCHITECTURE.md) · [Integration and file manifest](INTEGRATION.md). Native Windows, MacBook M1 and remote CI checks are still pending.
+
+## Phase 6 · 22 December 2026
+
+- Added shared deterministic relevance, indexed CLI opt-in and a bounded generation-aware LRU. Schema v2 and the original CLI behavior remain available. See [design](PHASE6.md).
+- Added Settings → Performance with local session metrics, independent Clear cache and Reset metrics controls, and both theme captures.
+- Ran `sh ./mvnw clean verify` before changes (101 passes) and after changes (125 passes). Linux JavaFX ran via `sh ./mvnw javafx:run` in a disposable profile. [Verification](VALIDATION.md)
+- Ran the isolated [benchmark](BENCHMARKS.md) at 1,000 and 5,000 files. Search and ranking timings are separate. Largest measured query returned 5,000 files.
+- Check macOS arm64 and Windows natively. Keep one writer per active profile. P7 will address runtime images, native installers and release validation. No packaging or publishing work was performed in P6.

@@ -16,6 +16,7 @@ final class Dialogs {
     private final VBox body = new VBox(6);
     private final StackPane glass = css(new StackPane(), "glass");
     private Label status, watch;
+    private Dashboard dashboard;
     private Node previous;
     private int type;
     private Path selected;
@@ -23,12 +24,16 @@ final class Dialogs {
     boolean active() { return app.root.getChildren().contains(glass); }
 
     void close() {
+        dashboard = null;
+        status = null;
         app.root.getChildren().remove(glass);
         app.root.getChildren().getFirst().setDisable(false);
         if (previous != null) previous.requestFocus();
     }
 
     private void open(String title) {
+        status = null;
+        dashboard = null;
         body.getChildren().clear();
         var scroll = new ScrollPane(body);
         scroll.setFitToWidth(true);
@@ -38,8 +43,9 @@ final class Dialogs {
         scroll.setMinHeight(60);
         var exit = tool("x", "Close dialog", this::close);
         var dialog = css(new VBox(14, row(12, grow(label(title, "dialogTitle")), exit), scroll), "dialog");
-        dialog.setMaxWidth(456);
-        dialog.setPrefWidth(456);
+        int width = title.equals("Performance") ? 508 : 456;
+        dialog.setMaxWidth(width);
+        dialog.setPrefWidth(width);
         dialog.maxHeightProperty().bind(javafx.beans.binding.Bindings.min(
                 app.root.heightProperty().subtract(54), body.heightProperty().add(96)));
         dialog.setMinHeight(Region.USE_COMPUTED_SIZE);
@@ -94,6 +100,7 @@ final class Dialogs {
         toggle(light, "active", app.state.light);
         body.getChildren().add(row(8, grow(dark), grow(light)));
         section("Indexing");
+        option("Performance", "View", false, this::performance);
         status = label("", "muted");
         status.setWrapText(true);
         status.setMaxWidth(388);
@@ -108,9 +115,11 @@ final class Dialogs {
         section("Privacy");
         option("Save search history", app.state.recordHistory ? "On" : "Off", false, () -> {
             app.state.recordHistory = !app.state.recordHistory;
+            app.performance.allowHistory(app.state.recordHistory);
             app.persist(); settings();
         });
         option("Clear recent searches", "Clear", false, () -> {
+            app.performance.clear();
             app.state.history.clear(); app.results.stopHistory(); app.sidebar.update(); app.persist(); app.toast("Search history cleared");
         });
         option("Clear recently opened files", "Clear", false, () -> {
@@ -126,16 +135,24 @@ final class Dialogs {
         });
         section("General");
         option("Keyboard shortcuts", "View", false, this::shortcuts);
-        option("About SeekOS", "0.5.0", false, () -> {
+        option("About SeekOS", "0.6.0", false, () -> {
             open("About SeekOS");
-            info("SeekOS 0.5.0  ·  Java 21");
+            info("SeekOS 0.6.0  ·  Java 21");
             info("Local search for code, PDFs and notes. Your documents stay on this computer.");
             info("Built with JavaFX, RichTextFX, SQLite, JavaParser and PDFBox. Inter and DM Mono are bundled under the SIL Open Font License.");
             action("Back to settings", this::settings);
         });
     }
 
+    private void performance() {
+        open("Performance");
+        dashboard = new Dashboard(app, this::settings);
+        body.getChildren().add(dashboard);
+        status();
+    }
+
     void status() {
+        if (dashboard != null) dashboard.update();
         if (status != null) {
             status.setText(app.current.label() + (app.current.detail().isBlank() ? "" : "  ·  " + app.current.detail()));
             watch.setText(app.current.paused() ? "Off" : "On");
@@ -237,7 +254,10 @@ final class Dialogs {
     void sort() {
         open("Sort results");
         for (var choice : SearchView.Sort.values()) {
-            option(List.of("Default", "File name", "File type").get(choice.ordinal()), "", app.sort == choice, () -> {
+            if (choice == SearchView.Sort.RELEVANCE &&
+                    (app.scope != SearchView.Scope.SEARCH || app.results.query().words().isEmpty())) continue;
+            var current = app.sort.effective(app.scope, app.results.query());
+            option(choice.label, "", current == choice, () -> {
                 app.sort = choice; close(); app.search(0, true);
             });
         }

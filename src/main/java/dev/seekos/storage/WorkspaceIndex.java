@@ -11,6 +11,10 @@ import java.util.*;
 /** Desktop catalog operations. Writers run only while the indexing service has stopped. */
 public final class WorkspaceIndex {
     private final Path database;
+    private final ResultCache cache = new ResultCache(128, 12_000);
+
+    public ResultCache cache() { return cache; }
+
     public WorkspaceIndex(Path database) { this.database = database.toAbsolutePath().normalize(); }
 
     public record Hit(Path root, Path relative, SearchResult result) {
@@ -43,7 +47,10 @@ public final class WorkspaceIndex {
             try {
                 IndexSchema.check(db, write);
                 T result = action.run(db);
+                boolean changed = write && scalar(db, "SELECT total_changes()") > 0;
+                Path canonical = changed ? database.toRealPath() : null;
                 db.commit();
+                if (changed) ResultCache.committed(canonical);
                 return result;
             } catch (SQLException | IOException | RuntimeException e) {
                 db.rollback();
@@ -52,6 +59,17 @@ public final class WorkspaceIndex {
         } catch (SQLException e) {
             throw new IOException("Cannot access the local index. Check permissions and other writers.", e);
         }
+    }
+
+    private long scalar(Connection db, String sql) throws SQLException {
+        try (var statement = db.createStatement(); var row = statement.executeQuery(sql)) {
+            if (!row.next()) throw new SQLException("Missing SQLite response.");
+            return row.getLong(1);
+        }
+    }
+
+    public long fileCount() throws IOException {
+        return transaction(false, db -> scalar(db, "SELECT count(*) FROM files"));
     }
 
     private Map<String, Path> roots(Connection db) throws SQLException {
@@ -122,15 +140,29 @@ public final class WorkspaceIndex {
         });
     }
 
-    /** Resolve Phase 4's virtual labels in the exact same snapshot as the hit list. */
     public List<Hit> search(String text) throws IOException {
         var query = SearchQuery.parse(text);
+        if (!text.isBlank() && query.words().isEmpty() && query.filters().isEmpty() && query.type() == null) {
+            return List.of();
+        }
+        return search(query, true);
+    }
+
+    public List<Hit> search(SearchQuery query, boolean useCache) throws IOException {
+        boolean catalog = query.words().isEmpty() && query.filters().isEmpty() && query.type() == null;
+        if (!useCache || catalog) return read(query, catalog);
+        cache.subscribe(database);
+        return cache.get(query, () -> read(query, false));
+    }
+
+    /** Resolve the virtual folder labels in the same transaction as the hit list. */
+    private List<Hit> read(SearchQuery query, boolean catalog) throws IOException {
         return transaction(false, db -> {
             var roots = roots(db);
             if (roots.isEmpty()) return List.of();
             var engine = new IndexedSearch(db, 2);
             var results = new ArrayList<SearchResult>();
-            if (text.isBlank()) {
+            if (catalog) {
                 for (String type : List.of("java", "pdf", "txt", "md")) {
                     results.addAll(engine.find(SearchQuery.parse("type:" + type)));
                 }

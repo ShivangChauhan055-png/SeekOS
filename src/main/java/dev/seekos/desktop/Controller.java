@@ -1,6 +1,7 @@
 package dev.seekos.desktop;
 
 import dev.seekos.storage.WorkspaceIndex.Hit;
+import dev.seekos.search.SearchQuery;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.geometry.*;
@@ -44,9 +45,10 @@ final class Controller {
     final Results results;
     final Reader reader;
     final Dialogs dialogs;
+    final Performance performance;
     Monitor.Status current = new Monitor.Status(List.of(), List.of(), "Ready", "", false, false);
     Scope scope = Scope.SEARCH;
-    Sort sort = Sort.DEFAULT;
+    Sort sort = Sort.RELEVANCE;
     Path folder;
     int tab;
     boolean narrow, small, compact, expanded;
@@ -60,6 +62,8 @@ final class Controller {
         this.state = state;
         ratio = Double.isFinite(state.split) ? Math.clamp(state.split, .24, .65) : .38;
         monitor = new Monitor(home.resolve("index.sqlite"), s -> Platform.runLater(() -> status(s)));
+        performance = new Performance(monitor);
+        monitor.index.cache().setEnabled(state.recordHistory);
         dialogs = new Dialogs(this);
         reader = new Reader(this);
         results = new Results(this);
@@ -290,7 +294,7 @@ final class Controller {
         scope = section;
         folder = target;
         tab = 0;
-        sort = Sort.DEFAULT;
+        sort = Sort.RELEVANCE;
         if (expanded) expand(false);
         sidebar.update();
         search(0, false);
@@ -300,13 +304,15 @@ final class Controller {
         scope = Scope.SEARCH;
         folder = null;
         tab = 0;
-        sort = Sort.DEFAULT;
+        sort = Sort.RELEVANCE;
         sidebar.update();
         if (results.field.getText().equals(value)) search(0, false);
         else results.field.setText(value);
         results.field.positionCaret(value.length());
         results.field.requestFocus();
     }
+
+    private record Reply(SearchQuery query, SearchView model, long nanos, long revision) {}
 
     void search(int delay, boolean keep) {
         if (!ready || closed) return;
@@ -320,13 +326,22 @@ final class Controller {
         if (!keep && expanded) expand(false);
         results.pending();
         searches.submit(delay, () -> {
-            SearchView.validate(text);
-            var data = monitor.index.search(text);
-            return SearchView.filter(data, section, target, selectedTab, order, favorites, recent);
-        }, model -> {
+            long start = System.nanoTime();
+            long revision = monitor.index.cache().indexRevision();
+            var query = SearchView.validate(text);
+            var data = monitor.index.search(query, true);
+            var model = SearchView.filter(data, section, target, selectedTab, order, favorites, recent, query);
+            return new Reply(query, model, System.nanoTime() - start, revision);
+        }, reply -> {
             if (closed) return;
-            results.apply(model, text, keep);
-            if (expanded && model.hits().isEmpty()) expand(false);
+            if (reply.revision() != monitor.index.cache().indexRevision()) {
+                search(0, keep);
+                return;
+            }
+            if (!text.isBlank()) performance.record(reply.nanos());
+            results.apply(reply.model(), text, reply.query(), keep);
+            dialogs.status();
+            if (expanded && reply.model().hits().isEmpty()) expand(false);
 
         }, e -> results.invalid(e instanceof IllegalArgumentException ? e.getMessage() : "Cannot read the index. Try refreshing."));
     }

@@ -1,0 +1,13 @@
+files=1000
+seed=62026
+generation_ms=81.366
+index_ms=670.444
+files_per_second=1491.55
+db_bytes=393216
+wal_bytes=0
+shm_bytes=32768
+total_bytes=425984
+os=Linux amd64
+java=Debian 21.0.13.1
+processors=9
+max_heap_bytes=536870912

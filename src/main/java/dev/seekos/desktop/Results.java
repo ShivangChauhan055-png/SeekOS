@@ -128,15 +128,16 @@ final class Results implements AutoCloseable {
         if (app.expanded) app.expand(false);
     }
 
-    void apply(SearchView model, String text, boolean keep) {
+    void apply(SearchView model, String text, SearchQuery parsed, boolean keep) {
         var old = list.getSelectionModel().getSelectedItem();
         int selected = model.selected(keep ? old : null);
-        query = SearchQuery.parse(text);
+        query = parsed;
         updating = true;
         valid = true;
         var n = model.hits().size();
         count.setText(n + (n == 1 ? " result" : " results") + (app.folder == null ? "" : " in " + app.folder.getFileName()));
-        order.setText(switch (app.sort) {
+        order.setText(switch (app.sort.effective(app.scope, query)) {
+            case RELEVANCE -> "Relevance";
             case NAME -> "Name";
             case TYPE -> "File type";
             case DEFAULT -> app.scope == SearchView.Scope.RECENT ? "Recent" : "Default";

@@ -6,6 +6,16 @@
 
 ![SeekOS in dark mode with the matching Java source line](docs/images/SeekOS_Phase5_Dark.png)
 
+## Relevance and performance
+
+Desktop Search now orders keyword matches by **Relevance**. With `binary search`, a matching BinarySearch.java ranks ahead of a generic Notes.txt. Both words must still match. Default, File name and File type remain selectable. Blank catalogs, filter-only searches and Recent retain their established default behavior. [Scoring and cache design](docs/PHASE6.md)
+
+Open **Settings → Indexing → Performance** to see real folder and file counts, watcher state, last batch, latency and LRU activity. Clear cache releases results. Reset metrics keeps cached results. Disabling search history also clears and bypasses the result cache. Use one writer per active profile. Schema v2 is unchanged.
+
+![Performance dashboard over the matching Java line](docs/images/Performance-Dark.png)
+
+[Reproduce the 1k and 5k benchmarks](docs/BENCHMARKS.md) · [Light dashboard](docs/images/Performance-Light.png) · [Phase 5 integration archive](docs/INTEGRATION_PHASE5.md)
+
 ## Try it
 
 Use JDK 21 in the directory containing `pom.xml`. On macOS with several JDKs installed, select Java 21 first.
@@ -33,6 +43,7 @@ The following commands use the original, smaller `demo/` input and a separate da
 
 ```sh
 java -jar target/seekos.jar index demo --db .local-data/phase4.sqlite
+java -jar target/seekos.jar search "getOrDefault" --db .local-data/phase4.sqlite --sort relevance
 java -jar target/seekos.jar search "getOrDefault" --db .local-data/phase4.sqlite
 java -jar target/seekos.jar search "method:getOrDefault" --db .local-data/phase4.sqlite
 java -jar target/seekos.jar search "uses:HashMap calls:getOrDefault" --db .local-data/phase4.sqlite
@@ -58,7 +69,7 @@ The PDF query returns two previews from `CS-Notes.pdf`, pages 1 and 4. Repeat th
 | `uses:PriorityQueue`, `calls:sort`, `imports:java.util.HashMap` | Exact Java names in the requested syntax category. |
 | `type:pdf deadlock binary` | No results in the demo. The terms occur on separate pages. |
 
-Separate operands with spaces. Quote the entire query in your shell. Java names are case-sensitive. Operators and file types ignore case. A colon introduces a filter. No phrase search, ranking or type resolution. A receiver and a type in the same file may be unrelated. See `java -jar target/seekos.jar --help` for all operators.
+Separate operands with spaces. Quote the entire query in your shell. Java names are case-sensitive. Operators and file types ignore case. A colon introduces a filter. Phrase matching and Java type resolution remain unsupported. Indexed CLI ranking is opt-in with `--sort relevance`. A receiver and a type in the same file may be unrelated. See `java -jar target/seekos.jar --help` for all operators.
 
 ## Three ways to index
 
@@ -95,4 +106,4 @@ Stop older writers. Make a consistent backup with all connections closed. Run `i
 
 [Original setup](docs/SETUP.md) · [SQLite design](docs/PHASE2.md) · [Concurrency](docs/PHASE3.md) · [Engineering prompts](docs/ASTRA_PROMPTS.md)
 
-GitHub Actions is configured for Linux, Windows and macOS on Temurin 21. The recorded Phase 5 runs used Linux x86_64. Native macOS and Windows checks remain open. OCR, semantic search and installers remain outside Phase 5. The included Apache Maven Wrapper 3.3.4 scripts use the [Apache 2.0 license](.mvn/wrapper/LICENSE.txt).
+GitHub Actions is configured for Linux, Windows and macOS on Temurin 21. The recorded Phase 6 runs used Linux x86_64. Native macOS and Windows checks remain open. OCR, semantic search and installers remain outside Phase 6. Phase 7 will address distribution. The included Apache Maven Wrapper 3.3.4 scripts use the [Apache 2.0 license](.mvn/wrapper/LICENSE.txt).
