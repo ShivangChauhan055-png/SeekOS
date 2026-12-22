@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0 · Release candidate · 22 December 2026
+## 1.0.0
 
 - Search Java source, UTF-8 notes and text PDFs across folders using local SQLite postings, Java syntax filters and live reconciliation.
 - Preview matching lines and pages in the themed JavaFX desktop. Inspect relevance, cache activity and rolling latency.
