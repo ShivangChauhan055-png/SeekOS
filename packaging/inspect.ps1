@@ -23,7 +23,8 @@ if ($File.EndsWith('.msi')) {
     $pe = [BitConverter]::ToInt32($bytes, 60)
     if ([BitConverter]::ToUInt32($bytes, $pe) -ne 0x4550) { throw 'Invalid PE file' }
     $meta = [Diagnostics.FileVersionInfo]::GetVersionInfo($File)
-    if ($meta.ProductName -ne 'SeekOS' -or !$meta.ProductVersion.StartsWith($Version)) {
+    $productName = if ($Upgrade) { 'SeekOS Installer' } else { 'SeekOS' }
+    if ($meta.ProductName -ne $productName -or !$meta.ProductVersion.StartsWith($Version)) {
         throw 'Incorrect Windows product metadata'
     }
     if (!$Upgrade) {
