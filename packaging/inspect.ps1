@@ -5,7 +5,7 @@ if ($File.EndsWith('.msi')) {
     $db = $installer.OpenDatabase($File, 0)
     function Read-MsiProperty([string]$PropertyName) {
         $view = $db.OpenView("SELECT ``Value`` FROM ``Property`` WHERE ``Property``='$PropertyName'")
-        $view.Execute()
+        [void]$view.Execute()
         $row = $view.Fetch()
         if (!$row) { throw "Missing MSI field $PropertyName" }
         return $row.StringData(1)
