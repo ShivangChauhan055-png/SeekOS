@@ -4,3 +4,9 @@ mvnw.cmd text eol=crlf
 *.java text eol=lf
 *.md text eol=lf
 *.jar binary
+
+# Preserve the supplied font licenses byte for byte, including original line endings.
+src/main/resources/desktop/fonts/*/OFL.txt -text whitespace=-blank-at-eol
+*.ttf binary
+*.png binary
+*.pdf binary

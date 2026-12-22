@@ -4,6 +4,7 @@ import dev.seekos.indexing.IndexingConfig;
 import dev.seekos.indexing.IndexingStats;
 import dev.seekos.search.FolderScanner;
 import dev.seekos.storage.DatabaseWriter;
+import dev.seekos.storage.IndexStore;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -17,6 +18,9 @@ import java.util.function.Consumer;
 public final class IndexingService implements AutoCloseable {
     public enum State { STARTING, INDEXING, WATCHING, STOPPING, STOPPED, FAILED }
 
+    public record Commit(IndexStore.Refresh delta, boolean initial, State state, long indexedFiles) {}
+
+    private final Consumer<Commit> commits;
     private final IndexingConfig config;
     private final Path database;
     private final List<Path> directories;
@@ -24,11 +28,26 @@ public final class IndexingService implements AutoCloseable {
     private final IndexingStats stats = new IndexingStats();
     private final CountDownLatch done = new CountDownLatch(1);
     private final Thread coordinator;
+    private volatile EventBuffer events;
     private volatile boolean stopping;
+
+    /** Enqueue an explicit reconciliation on the same writer as live events. */
+    public boolean refresh(Path root) {
+        var buffer = events;
+        if (buffer == null || stopping || state == State.FAILED || !directories.contains(root)) return false;
+        buffer.rescan(root);
+        return true;
+    }
     private volatile State state = State.STOPPED;
     private volatile IOException failure;
 
     public IndexingService(List<Path> roots, Path database, IndexingConfig config, Consumer<String> listener) {
+        this(roots, database, config, listener, event -> {});
+    }
+
+    public IndexingService(List<Path> roots, Path database, IndexingConfig config, Consumer<String> listener,
+                           Consumer<Commit> commits) {
+        this.commits = commits;
         if (roots.isEmpty()) throw new IllegalArgumentException("Select at least one folder.");
         this.directories = List.copyOf(roots);
         this.database = database.toAbsolutePath().normalize();
@@ -74,6 +93,7 @@ public final class IndexingService implements AutoCloseable {
             Files.createDirectories(database.getParent());
             Path db = database.getParent().toRealPath().resolve(database.getFileName());
             var buffer = new EventBuffer(roots, config, stats);
+            events = buffer;
             try (var writer = new DatabaseWriter(db, config, stats);
                  var watcher = new DirectoryWatcher(db, buffer, stats)) {
                 for (Path root : roots) watcher.register(root);
@@ -97,6 +117,7 @@ public final class IndexingService implements AutoCloseable {
         } catch (IOException | InterruptedException | RuntimeException e) {
             if (!stopping) failure = new IOException("Monitoring failed. Check folders, database and watch limits.", e);
         } finally {
+            events = null;
             state = failure == null ? State.STOPPED : State.FAILED;
             done.countDown();
         }
@@ -117,9 +138,10 @@ public final class IndexingService implements AutoCloseable {
                 var result = writer.submit(batch);
                 failures.remove(root);
                 buffer.finished(batch);
-                initial.remove(root);
+                boolean first = initial.remove(root);
                 if (initial.isEmpty()) state = State.WATCHING;
                 var s = statistics();
+                commits.accept(new Commit(result, first, state, s.indexedFiles()));
                 listener.accept(String.format(Locale.ROOT,
                         "%s folder-%d new=%d changed=%d skipped=%d unchanged=%d deleted=%d files=%d "
                         + "peak=%d events=%d coalesced=%d durationMs=%d files/s=%.1f",

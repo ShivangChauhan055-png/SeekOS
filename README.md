@@ -1,8 +1,10 @@
 # SeekOS
 
-**Search Java code, notes and text PDFs across local folders.** SeekOS is an offline Java 21 CLI with a custom inverted index, SQLite persistence and recursive file monitoring. It can find a real method call, distinguish it from a declaration, or show the page of a revision PDF that contains all your keywords.
+**Search Java code, notes and text PDFs across local folders.** SeekOS is a local Java 21 desktop app and CLI with a custom inverted index, SQLite persistence and recursive file monitoring. It can find a real method call, distinguish it from a declaration, or show the page of a revision PDF that contains all your keywords.
 
-[Architecture and query guide](docs/PHASE4.md) · [Test evidence](docs/VALIDATION.md) · [Mac and Git integration](docs/INTEGRATION.md) · [Progress](docs/PROGRESS.md)
+[Desktop guide](docs/PHASE5.md) · [UI architecture](docs/UI_ARCHITECTURE.md) · [Design](docs/DESIGN.md) · [Query guide](docs/PHASE4.md) · [Test evidence](docs/VALIDATION.md) · [Mac and Git integration](docs/INTEGRATION.md) · [Progress](docs/PROGRESS.md)
+
+![SeekOS in dark mode with the matching Java source line](docs/images/SeekOS_Phase5_Dark.png)
 
 ## Try it
 
@@ -14,9 +16,20 @@ export PATH="$JAVA_HOME/bin:$PATH"
 java -version
 sh ./mvnw -v
 sh ./mvnw clean verify
+sh ./mvnw javafx:run
 ```
 
-On Linux run the same two wrapper commands with JDK 21 on PATH. On Windows PowerShell run `.\mvnw.cmd clean verify`. The wrapper downloads Maven 3.9.11 and required artifacts on first use. The shaded JAR includes SQLite JDBC, JavaParser and PDFBox. It needs a Java runtime and a writable temporary directory. Indexing and search work offline.
+On Linux run the same wrapper commands with JDK 21 on PATH. On Windows PowerShell run `.\mvnw.cmd clean verify` followed by `.\mvnw.cmd javafx:run`. The wrapper downloads Maven 3.9.11 and required artifacts on first use. The shaded JAR includes SQLite JDBC, JavaParser and PDFBox. It needs a Java runtime and a writable temporary directory. Indexing and search work offline.
+
+Choose **Add folder** or use **Try demo** in an empty library. Demo copies nine files into a separate local directory and indexes them through the real engine. Search `binary search` to see three Java matches, a PDF page and two notes. Select Algorithms.pdf to read the page. Use `calls:getOrDefault` to distinguish method calls from similar text. Use the bottom-left control to pause or resume monitoring.
+
+![SeekOS light theme showing a rendered PDF with page-level matches](docs/images/SeekOS_Phase5_Light.png)
+
+The desktop uses a private local directory by default. Set `SEEKOS_HOME` to an absolute, writable directory outside the checkout for a separate session. The index, paths, stars and enabled history are **unencrypted**. No cloud service or account is required. See [desktop data and recovery](docs/PHASE5.md).
+
+## Command line
+
+The following commands use the original, smaller `demo/` input and a separate database. The shaded CLI runs independently of JavaFX. The Maven GUI goal loads platform-specific native libraries.
 
 ```sh
 java -jar target/seekos.jar index demo --db .local-data/phase4.sqlite
@@ -69,7 +82,7 @@ java -jar target/seekos.jar watch examples --db .local-data/demo.sqlite --thread
 
 ## Upgrading an existing index
 
-Stop older writers. Make a consistent backup with all connections closed. Run Phase 4 `index` or `watch` once for **each original folder** against its existing DB. The first writer upgrades schema 1 to 2 transactionally. It marks old Java rows for analysis even with identical bytes. Other roots keep ordinary search and receive symbols when refreshed. Older binaries cannot use v2. The [migration guide](docs/PHASE4.md) covers recovery.
+Stop older writers. Make a consistent backup with all connections closed. Run `index` or `watch` once for **each original folder** against its existing DB. The first writer upgrades schema 1 to 2 transactionally. It marks old Java rows for analysis even with identical bytes. Other roots keep ordinary search and receive symbols when refreshed. Older binaries cannot use v2. The [migration guide](docs/PHASE4.md) covers recovery.
 
 ## Limits and privacy
 
@@ -82,4 +95,4 @@ Stop older writers. Make a consistent backup with all connections closed. Run Ph
 
 [Original setup](docs/SETUP.md) · [SQLite design](docs/PHASE2.md) · [Concurrency](docs/PHASE3.md) · [Engineering prompts](docs/ASTRA_PROMPTS.md)
 
-GitHub Actions is configured for Linux, Windows and macOS on Temurin 21. The recorded Phase 4 runs were on Linux x86_64. GUI, OCR, AI search and installers remain future work. The included Apache Maven Wrapper 3.3.4 scripts use the [Apache 2.0 license](.mvn/wrapper/LICENSE.txt).
+GitHub Actions is configured for Linux, Windows and macOS on Temurin 21. The recorded Phase 5 runs used Linux x86_64. Native macOS and Windows checks remain open. OCR, semantic search and installers remain outside Phase 5. The included Apache Maven Wrapper 3.3.4 scripts use the [Apache 2.0 license](.mvn/wrapper/LICENSE.txt).
