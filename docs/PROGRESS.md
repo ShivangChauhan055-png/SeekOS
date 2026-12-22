@@ -1,7 +1,7 @@
 # SeekOS progress
 
-**Current** · P4, Java syntax and PDF page search
-**Next** · P5, desktop interface (planned only)
+**Current** · P5, JavaFX desktop search and readers
+**Next** · P6, ranking and measurement (planned only)
 **Product** · Offline desktop search for Windows, macOS and Linux
 
 | Phase | Deliverable | Status |
@@ -10,7 +10,7 @@
 | P2 | SQLite storage, restart persistence and explicit refresh | Implemented |
 | P3 | Background workers, file watcher, safe updates | Implemented |
 | P4 | Java AST filters, precise code lines and text PDF page search | Implemented |
-| P5 | JavaFX desktop search, preview, folder management and settings | Planned |
+| P5 | JavaFX desktop search, preview, folder management and settings | Implemented |
 | P6 | Ranking, bounded cache, dashboard and benchmarks | Planned |
 | P7 | Platform builds, installer tests and release documentation | Planned |
 | Later | DOCX, OCR, global shortcut, optional local semantic search, separate download site | Backlog |
@@ -110,5 +110,12 @@ and verify rollback, duplicate prevention and executable JAR packaging.
 - The uploaded P3 baseline passed 46 Surefire and 4 Failsafe tests. All ten original test files remain byte-identical. The P4 build passed 70 Surefire and 6 Failsafe tests on Linux x86_64 with Debian OpenJDK 21.0.13.1. Both builds used `sh ./mvnw clean verify`.
 - Added JavaParser 3.28.2, PDFBox 3.0.8, typed result data, AND filters, page previews and schema v2. The original queues, event handling, single writer and custom postings remain in use.
 - Verified a real P3 database upgrade, CLI searches after source moves, two-terminal watch behaviour, SIGINT and restart. A permission-denied PDF retained its last committed data. See [validation](VALIDATION.md).
-- [Architecture](PHASE4.md) includes the ER diagram and migration contract. [Integration](INTEGRATION.md) includes the release delta, Mac commands and PR details.
-- Remaining validation includes macOS arm64 and Windows. The next planned project milestone is the GUI. This build stays on the CLI.
+- [Architecture](PHASE4.md) includes the ER diagram and migration contract. [Integration](INTEGRATION_PHASE4.md) includes the release delta, Mac commands and PR details.
+- Remaining validation includes macOS arm64 and Windows. The P4 milestone delivered the CLI.
+
+## P5 evidence · 21 December 2026
+
+- The updated P4 baseline passed 70 unit and 6 integration tests. The P5 suite passed 94 unit and 7 integration tests including the original Windows encoding test. See [validation](VALIDATION.md).
+- The desktop runs with `sh ./mvnw javafx:run`. A JavaFX session on Linux exercised both themes, full readers, real Java and PDF queries, narrow layouts, monitoring and profile restoration. [Design](DESIGN.md) describes the visual checks.
+- Phase 5 retained SQLite schema v2. An isolated application directory holds preferences, saved paths and optional query history. CLI packaging remains separate.
+- [Runbook](PHASE5.md) · [Architecture](UI_ARCHITECTURE.md) · [Integration and file manifest](INTEGRATION.md). Native Windows, MacBook M1 and remote CI checks are still pending.

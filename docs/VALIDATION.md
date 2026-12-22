@@ -1,3 +1,40 @@
+# Phase 5 validation · 21 December 2026
+
+## Reproducible results
+
+Debian GNU/Linux 13 x86_64, OpenJDK 21.0.13.1, Maven Wrapper 3.9.11. Dependencies were resolved with a prefilled cache and temporary Maven network settings outside the project. Run `sh ./mvnw clean verify` in each project root.
+
+| Build | Surefire | Failsafe | Total | Failures | Errors | Skipped |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Uploaded Phase 4 Updated, before edits | 70 | 6 | 76 | 0 | 0 | 0 |
+| Phase 5 | 94 | 7 | 101 | 0 | 0 | 0 |
+
+Both builds reported BUILD SUCCESS. The existing tests and three-OS workflow are preserved, including Phase4JarIT's Windows UTF-8 handling. The first new packaging check incorrectly tried to load desktop classes through the isolated CLI artifact. This was corrected by checking desktop classes and assets during Surefire and inspecting the final JAR during Failsafe. All checks run headlessly.
+
+| New test suite | Checks |
+| --- | --- |
+| WorkspaceTest, 8 | CLI database reopening, duplicate names, rollback, scoped counts, selection, missing paths, permissions and input validation |
+| DesktopStateTest, 7 | Assets, bounds, saved paths, history and clearing, debouncing, late results and shutdown |
+| DesktopPreviewTest, 5 | Real fixtures, selected source lines, style spans, bounded sections, rasterized PDF pages, damage and deletion |
+| DesktopMonitorTest, 4 | Live edits, pause, manual refresh, resume, folder checks, disconnect, removal, shutdown and restart |
+| DesktopPackagingIT, 1 | CLI entry point, SQLite, PDFBox and exclusion of graphical dependencies |
+
+## Executable and desktop checks
+
+- Invoked the shaded CLI in separate JVMs. The original examples returned Algorithms.txt line 1, Frequency.java line 7 and OS.txt line 1. A second index reported three unchanged. SQLite integrity returned ok with no foreign-key violations or duplicate postings.
+- Ran the packaged watcher with Java edits, a PDF rename, deletion, SIGINT and a restart. It emitted STOPPED. The resulting empty index passed integrity and foreign-key checks.
+- The original CLI demo returned Student.java lines 6 and 14 for the combined use and call, and CS-Notes.pdf pages 1 and 4 for deadlock. The cross-page query `deadlock binary type:pdf` produced zero results. All five files were unchanged on refresh.
+- GUI launch from a project path containing a space initially failed to load local fonts from encoded URLs. Loading the TTF resources through classpath streams corrected the failure. The demo then opened in the spaced path.
+- Launched `sh ./mvnw javafx:run` with an isolated profile on a Linux Xvfb display. Used actual window input and captured the content area at 1440 × 900. Inspected the supplied dark and light references at logical scale, then corrected icon scaling, paragraph gutters, PDF snippet alignment and status text. See [visual notes](DESIGN.md).
+- Used Try demo, inspected the six binary search hits, selected source and PDF, opened full readers, moved between pages, zoomed, copied content, tried an incomplete filter, opened settings and keyboard help, checked Starred, Recent, folder scope, tabs and responsive layouts. Resized to 1280 × 800, 1366 × 768, 1920 × 1080 and 760 × 640. At the smallest size a click opened the standalone reader.
+- With monitoring paused, a new disposable file containing `liveprobe` stayed absent. Resume showed one hit. Changing the content removed it. Closed the window and relaunched against the same profile. Light mode, three roots, two existing stars and saved queries returned. The screenshots reflect further actions, including a third star.
+
+## Remaining checks
+
+Run [the manual checklist](INTEGRATION.md) on macOS arm64, Windows and a regular Linux desktop. Native file chooser behavior, external file associations, reveal, display scaling, OS window controls and cross-monitor placement depend on the host. Xvfb cannot certify these. GitHub Actions was not triggered. No performance measurements or installer claims are made. Historical checks below refer to the earlier release.
+
+---
+
 # Phase 4 validation · 20 December 2026
 
 ## Build evidence
@@ -98,7 +135,7 @@ New 0 | Changed 0 | Skipped 0 | Unchanged 5 | Deleted 0 | folder-1
 
 - A copy of a database created by the original P3 JAR could answer `getOrDefault` at `Frequency.java:7` before migration. A structured query requested an upgrade. Refreshing unchanged `examples` using P4 reported `New 0 | Changed 1 | Skipped 0 | Unchanged 2 | Deleted 0 | folder-1`. The query `uses:HashMap` then returned `Frequency.java:5 | uses:HashMap@5`. A second pass reported all three unchanged.
 - On Linux a disposable indexed PDF had its read permission removed. The next refresh reported one skipped input and retained the two existing page hits. Restoring access produced one unchanged input. This behavior can show stale data until the next successful read.
-- A separate watch JVM ran on a temporary folder. Search JVMs read the same SQLite database after each committed change. See [the exact Mac commands](INTEGRATION.md). After Ctrl+C via SIGINT, both the watcher and the restart printed STOPPING and STOPPED and returned signal status 130. SQLite reported `integrity_check = ok`, no foreign-key violations and zero remaining files.
+- A separate watch JVM ran on a temporary folder. Search JVMs read the same SQLite database after each committed change. See [the exact Mac commands](INTEGRATION_PHASE4.md). After Ctrl+C via SIGINT, both the watcher and the restart printed STOPPING and STOPPED and returned signal status 130. SQLite reported `integrity_check = ok`, no foreign-key violations and zero remaining files.
 
 | Action | Query | Observed result |
 | --- | --- | --- |

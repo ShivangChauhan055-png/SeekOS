@@ -1,0 +1,6 @@
+Interview prep
+
+Explain binary search with a dry run.
+Why must the array be sorted?
+How can you avoid integer overflow?
+What changes when there are duplicates?

@@ -1,0 +1,153 @@
+package dev.seekos.storage;
+
+import dev.seekos.search.SearchQuery;
+import dev.seekos.search.SearchResult;
+
+import java.io.IOException;
+import java.nio.file.*;
+import java.sql.*;
+import java.util.*;
+
+/** Desktop catalog operations. Writers run only while the indexing service has stopped. */
+public final class WorkspaceIndex {
+    private final Path database;
+    public WorkspaceIndex(Path database) { this.database = database.toAbsolutePath().normalize(); }
+
+    public record Hit(Path root, Path relative, SearchResult result) {
+        public Hit {
+            if (!root.isAbsolute() || relative.isAbsolute() || relative.getRoot() != null ||
+                    !relative.normalize().equals(relative) || relative.startsWith("..") ||
+                    relative.toString().isBlank()) throw new IllegalArgumentException("Invalid indexed path.");
+        }
+
+        public Path path() { return root.resolve(relative); }
+        public String name() { return relative.getFileName().toString(); }
+        public String parent() {
+            Path folder = root.getFileName();
+            String base = folder == null ? root.toString() : folder.toString();
+            return relative.getParent() == null ? base : base + " / " +
+                    relative.getParent().toString().replace(relative.getFileSystem().getSeparator(), " / ");
+        }
+    }
+
+    private interface Action<T> { T run(Connection db) throws SQLException, IOException; }
+
+    private <T> T transaction(boolean write, Action<T> action) throws IOException {
+        if (write) Files.createDirectories(database.getParent());
+        if (Files.isSymbolicLink(database)) throw new IOException("Choose a local index file.");
+        String url = "jdbc:sqlite:" + database.toUri().toASCIIString() + (write ? "" : "?mode=ro");
+        try (var db = DriverManager.getConnection(url); var sql = db.createStatement()) {
+            sql.execute("PRAGMA foreign_keys=ON");
+            sql.execute("PRAGMA busy_timeout=2500");
+            db.setAutoCommit(false);
+            try {
+                IndexSchema.check(db, write);
+                T result = action.run(db);
+                db.commit();
+                return result;
+            } catch (SQLException | IOException | RuntimeException e) {
+                db.rollback();
+                throw e;
+            }
+        } catch (SQLException e) {
+            throw new IOException("Cannot access the local index. Check permissions and other writers.", e);
+        }
+    }
+
+    private Map<String, Path> roots(Connection db) throws SQLException {
+        var roots = new LinkedHashMap<String, Path>();
+        try (var sql = db.prepareStatement("SELECT id, path FROM folders ORDER BY id");
+             var rs = sql.executeQuery()) {
+            while (rs.next()) roots.put("folder-" + rs.getLong(1), Path.of(rs.getString(2)));
+        }
+        return roots;
+    }
+
+    public List<Path> initialize() throws IOException {
+        return transaction(true, db -> List.copyOf(roots(db).values()));
+    }
+
+    public void register(List<Path> folders) throws IOException {
+        transaction(true, db -> {
+            var current = new ArrayList<>(roots(db).values());
+            try (var sql = db.prepareStatement("INSERT INTO folders(path) VALUES(?)")) {
+                for (var folder : folders) {
+                    if (current.stream().anyMatch(p -> p.startsWith(folder) || folder.startsWith(p))) {
+                        throw new IOException("Choose a folder outside the existing folders.");
+                    }
+                    sql.setString(1, folder.toString());
+                    sql.executeUpdate();
+                    current.add(folder);
+                }
+            }
+            return null;
+        });
+    }
+
+    public void remove(Path folder) throws IOException {
+        transaction(true, db -> {
+            try (var sql = db.prepareStatement("DELETE FROM folders WHERE path=?")) {
+                sql.setString(1, folder.toString());
+                sql.executeUpdate();
+            }
+            try (var prune = db.prepareStatement("""
+                    DELETE FROM terms WHERE NOT EXISTS (SELECT 1 FROM postings WHERE term_id=terms.id)
+                    AND NOT EXISTS (SELECT 1 FROM page_postings WHERE term_id=terms.id)
+                    """)) { prune.executeUpdate(); }
+            return null;
+        });
+    }
+
+    /** Check saved identities against committed rows, even when a drive is offline. */
+    public Set<Path> missing(Set<Path> identities) throws IOException {
+        return transaction(false, db -> {
+            var missing = new HashSet<>(identities);
+            var folders = roots(db).values();
+            try (var check = db.prepareStatement("""
+                    SELECT 1 FROM files f JOIN folders d ON f.folder_id=d.id
+                    WHERE d.path=? AND f.relative_path=?
+                    """)) {
+                for (Path path : identities) {
+                    for (Path root : folders) {
+                        if (!path.startsWith(root)) continue;
+                        check.setString(1, root.toString());
+                        check.setString(2, root.relativize(path).toString());
+                        try (var rows = check.executeQuery()) {
+                            if (rows.next()) missing.remove(path);
+                        }
+                    }
+                }
+            }
+            return Set.copyOf(missing);
+        });
+    }
+
+    /** Resolve Phase 4's virtual labels in the exact same snapshot as the hit list. */
+    public List<Hit> search(String text) throws IOException {
+        var query = SearchQuery.parse(text);
+        return transaction(false, db -> {
+            var roots = roots(db);
+            if (roots.isEmpty()) return List.of();
+            var engine = new IndexedSearch(db, 2);
+            var results = new ArrayList<SearchResult>();
+            if (text.isBlank()) {
+                for (String type : List.of("java", "pdf", "txt", "md")) {
+                    results.addAll(engine.find(SearchQuery.parse("type:" + type)));
+                }
+                results.sort(Comparator.comparing(h -> h.file().toString()));
+            } else results.addAll(engine.find(query));
+            var hits = new ArrayList<Hit>();
+            for (var result : results) {
+                var path = result.file();
+                var root = roots.values().iterator().next();
+                if (roots.size() > 1) {
+                    root = roots.get(path.getName(0).toString());
+                    if (root == null || path.getNameCount() < 2) throw new IOException("Invalid folder identity.");
+                    path = path.subpath(1, path.getNameCount());
+                }
+                hits.add(new Hit(root, path, result));
+            }
+            return List.copyOf(hits);
+        });
+    }
+}
