@@ -160,7 +160,7 @@ def smoke(image, gui):
         for key in ("JAVA_HOME", "JDK_HOME", "JRE_HOME", "CLASSPATH", "JAVA_TOOL_OPTIONS",
                     "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS", "MAVEN_OPTS", "MAVEN_ARGS"):
             env.pop(key, None)
-        env["PATH"] = str(Path(env["SystemRoot"]) / "System32") if WINDOWS else str(temp)
+        env["PATH"] = str(Path(env["SYSTEMROOT"]) / "System32") if WINDOWS else str(temp)
         check(not shutil.which("java", path=env["PATH"]), "External Java still on smoke PATH")
         for flag in (["--self-test", "--smoke-window"] if gui else ["--self-test"]):
             profile = temp / ("Café " + flag[2:])
