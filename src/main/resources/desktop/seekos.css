@@ -256,3 +256,13 @@
 .workspace .dialog .option:focus-visible { -fx-border-color:-s-mint; }
 .card .path { -fx-padding:2 0 0; }
 .workspace .status:disabled { -fx-opacity: 1; }
+
+/* Performance uses the workspace palette and the existing dialog surface. */
+.perfHeading { -fx-font-size:15px; -fx-font-weight:bold; -fx-text-fill:-s-text; }
+.perfValue { -fx-font-size:21px; -fx-font-weight:bold; -fx-text-fill:-s-text; }
+.perfState { -fx-font-size:12.5px; -fx-font-weight:bold; -fx-text-fill:-s-mint; }
+.perfStrip { -fx-background-color:-s-deep; -fx-background-radius:10; -fx-padding:13 16; }
+.light .perfStrip { -fx-background-color:-s-side; }
+.perfDivider { -fx-background-color:-s-edge; -fx-min-height:1; -fx-pref-height:1; }
+.perfTrack, .perfFill { -fx-background-color:-s-edge; -fx-background-radius:4; -fx-min-height:6; -fx-pref-height:6; }
+.perfFill { -fx-background-color:-s-mint; }

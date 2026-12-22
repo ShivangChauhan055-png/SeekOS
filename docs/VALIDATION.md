@@ -1,3 +1,40 @@
+# Phase 6 validation · 22 December 2026
+
+Debian 13 x86_64, OpenJDK 21.0.13.1, Maven Wrapper 3.9.11. Temporary Maven cache and network settings stayed outside the source tree. Run `sh ./mvnw clean verify` in the root with Java 21.
+
+| Working tree | Surefire | Failsafe | Total | Failed | Errors | Skipped |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Uploaded Phase 5 Updated, before edits | 94 | 7 | 101 | 0 | 0 | 0 |
+| Phase 6 | 117 | 8 | 125 | 0 | 0 | 0 |
+
+Both reported BUILD SUCCESS. The original workflow, Windows UTF-8 handling in Phase4JarIT and all original tests are unchanged. The additional 24 checks comprise RelevanceTest (6), ResultCacheTest (6), CachePublicationTest (5), PerformanceTest (5), SearchBenchmarkTest (1) and RelevanceJarIT (1). They cover scoring, deterministic ties across reopened roots, LRU limits, negative and immutable entries, controlled concurrent misses and late publication, transactional failure, metadata, watcher, filtering, resets, synthetic line-match parity and packaged CLI order.
+
+```text
+$ java -jar target/seekos.jar examples "binary search"
+Indexed 3 files | Skipped 0 | Matches 1
+Algorithms.txt:1
+```
+
+## Linux desktop exercise
+
+Ran `sh ./mvnw javafx:run` with an isolated SEEKOS_HOME using Xvfb. Exercised the actual JavaFX window with keyboard, mouse and filesystem input. Try demo produced 9 indexed files in 3 folders. The following values were verified in the running desktop and covered by headless assertions.
+
+| Input | Observed |
+| --- | --- |
+| binary search | 6 hits, 3 Java, 1 PDF, 2 Notes. First BinarySearch.java line 3. Opened Algorithms.pdf page 2. |
+| getOrDefault | 3 hits |
+| calls:getOrDefault | 2 hits |
+| method:getOrDefault | 1 hit |
+| uses:HashMap calls:getOrDefault | 2 hits |
+| deadlock type:pdf | Algorithms.pdf page 3 |
+
+- Opened the initial dashboard, changed sort and returned to Relevance. Verified dark and light Performance dialogs at 1440 × 900, including a code and a PDF preview behind the dialog. Reset metrics kept 7 entries and removed samples. Clear cache reduced usage to zero while retaining 9 files and 3 roots. The final text pass refined singular count labels and the reset message.
+- Created Probe.txt in a disposable demo root. Searched and repeated liveprobe, edited the content and observed the automatic re-query display the new line, renamed to After.txt and observed that result, then deleted it and saw zero results. No manual clear. Closed the window normally.
+- Ran both [synthetic workloads](BENCHMARKS.md) outside the normal build. All warm-up and timed comparisons passed. Raw files are in docs/benchmarks.
+- No native Apple Silicon, Windows, Retina scaling, OS file association or remote CI validation for Phase 6. Use the [manual checklist](INTEGRATION.md) before merging. Only local JavaFX and CLI builds were exercised.
+
+---
+
 # Phase 5 validation · 21 December 2026
 
 ## Reproducible results

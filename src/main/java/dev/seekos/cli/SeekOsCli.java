@@ -5,6 +5,8 @@ import dev.seekos.indexing.IndexingStats;
 import dev.seekos.search.FolderScanner;
 import dev.seekos.search.TextIndex;
 import dev.seekos.search.SearchResult;
+import dev.seekos.search.Relevance;
+import dev.seekos.search.SearchQuery;
 import dev.seekos.extract.PdfLimits;
 import dev.seekos.storage.DatabaseWriter;
 import dev.seekos.storage.SqliteIndexStore;
@@ -19,7 +21,7 @@ public final class SeekOsCli {
     private static final String HELP = """
             Usage: java -jar target/seekos.jar <folder> "search terms"
                    java -jar target/seekos.jar index <folder> --db <database> [options]
-                   java -jar target/seekos.jar search "search terms" --db <database>
+                   java -jar target/seekos.jar search "search terms" --db <database> [--sort relevance]
                    java -jar target/seekos.jar watch <folder> [more-folders] --db <database> [options]
             index and watch: --threads 1..16 --queue-size 1..4096
             watch only: --debounce-ms 1..60000 --reconcile-seconds 1..86400
@@ -57,7 +59,11 @@ public final class SeekOsCli {
             Options options = parse(args);
             if (!args[0].equals("search")) PdfLimits.configured();
             switch (args[0]) {
-                case "search" -> printResults(new SqliteIndexStore(options.database()).searchDetailed(args[1]), out);
+                case "search" -> {
+                    var hits = new SqliteIndexStore(options.database()).searchDetailed(args[1]);
+                    if (options.ranked()) hits = new Relevance(SearchQuery.parse(args[1])).rank(hits, hit -> hit);
+                    printResults(hits, out);
+                }
                 case "index" -> {
                     var stats = new IndexingStats();
                     try (var writer = new DatabaseWriter(options.database(), options.config(), stats)) {
@@ -88,7 +94,7 @@ public final class SeekOsCli {
         return 1;
     }
 
-    private record Options(List<Path> roots, Path database, IndexingConfig config) {}
+    private record Options(List<Path> roots, Path database, IndexingConfig config, boolean ranked) {}
 
     private static Options parse(String[] args) {
         if (args.length < 4 || !Set.of("index", "search", "watch").contains(args[0])) {
@@ -108,6 +114,7 @@ public final class SeekOsCli {
         var defaults = IndexingConfig.defaults();
         int threads = defaults.threads(), size = defaults.queueSize();
         int debounce = defaults.debounceMillis(), period = defaults.reconcileSeconds();
+        boolean ranked = false;
         Path database = null;
         Set<String> seen = new HashSet<>();
         while (i < args.length) {
@@ -120,7 +127,13 @@ public final class SeekOsCli {
                 database = Path.of(value);
                 continue;
             }
-            if (search) throw new IllegalArgumentException("Search accepts only --db.");
+            if (search) {
+                if (!flag.equals("--sort") || !value.equals("relevance")) {
+                    throw new IllegalArgumentException("Search accepts --db and optional --sort relevance.");
+                }
+                ranked = true;
+                continue;
+            }
             try {
                 switch (flag) {
                     case "--threads" -> threads = Integer.parseInt(value);
@@ -139,7 +152,7 @@ public final class SeekOsCli {
         if (database == null || database.toAbsolutePath().normalize().getFileName() == null) {
             throw new IllegalArgumentException("Specify --db with a file path.");
         }
-        return new Options(roots, database, new IndexingConfig(threads, size, debounce, period));
+        return new Options(roots, database, new IndexingConfig(threads, size, debounce, period), ranked);
     }
 
     private static void watch(Options options, PrintStream out) throws IOException, InterruptedException {

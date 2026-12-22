@@ -18,7 +18,7 @@ import java.util.function.Consumer;
 public final class IndexingService implements AutoCloseable {
     public enum State { STARTING, INDEXING, WATCHING, STOPPING, STOPPED, FAILED }
 
-    public record Commit(IndexStore.Refresh delta, boolean initial, State state, long indexedFiles) {}
+    public record Commit(IndexStore.Refresh delta, boolean initial, State state, long indexedFiles, long durationMillis) {}
 
     private final Consumer<Commit> commits;
     private final IndexingConfig config;
@@ -141,7 +141,7 @@ public final class IndexingService implements AutoCloseable {
                 boolean first = initial.remove(root);
                 if (initial.isEmpty()) state = State.WATCHING;
                 var s = statistics();
-                commits.accept(new Commit(result, first, state, s.indexedFiles()));
+                commits.accept(new Commit(result, first, state, s.indexedFiles(), s.durationMillis()));
                 listener.accept(String.format(Locale.ROOT,
                         "%s folder-%d new=%d changed=%d skipped=%d unchanged=%d deleted=%d files=%d "
                         + "peak=%d events=%d coalesced=%d durationMs=%d files/s=%.1f",

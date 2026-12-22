@@ -1,6 +1,6 @@
-# SeekOS Phase 5 · MacBook M1 and IntelliJ integration
+# SeekOS Phase 6 · MacBook M1 and IntelliJ integration
 
-Use the existing private repository. The ZIP contains the entire cumulative project. The .gitattributes addition keeps the original font license bytes and binary assets intact. These instructions apply only the delta against the uploaded Phase 4 Updated release. They preserve the existing Git history, IDE settings and local data. All commands below are for you to run. No remote changes were performed.
+Apne existing repo mein sirf listed files update karo. ZIP ko seedha checkout ke upar extract mat karna. The ZIP contains the entire cumulative project. These instructions apply only the delta against the uploaded Phase 5 Updated release. They preserve the existing Git history, IDE settings and local data. All commands below are for you to run. No remote changes were performed.
 
 ## 1. Check your checkout
 
@@ -21,26 +21,28 @@ Proceed only with a clean working tree. If the fast-forward fails or the branch 
 test -z "$(git status --porcelain)" &&
 git switch main &&
 git pull --ff-only origin main &&
-git switch -c feat/phase-5-desktop
+git switch -c feat/phase-6-relevance
 ```
 
 ## 3. Select JDK 21 and verify the download separately
 
-Use the ZIP in Downloads. If Safari expanded it, keep the `work` variable and set `src` to the extracted folder containing `pom.xml` instead of running unzip. Ensure the output identifies Java 21. Check for BUILD SUCCESS before continuing.
+Use the ZIP in Downloads. If Safari expanded it, keep the `work` variable and set `src` to the extracted folder containing `pom.xml` instead of running unzip. If your Temurin 21 arm64 installation is elsewhere, set JAVA_HOME to its Contents/Home directory from the list. Check that both java and the Maven Wrapper identify Temurin 21. Check for BUILD SUCCESS before continuing.
 
 ```sh
-export JAVA_HOME="$(/usr/libexec/java_home -v 21)"
+/usr/libexec/java_home -V
+export JAVA_HOME="/Library/Java/JavaVirtualMachines/temurin-21.jdk/Contents/Home"
+test -x "$JAVA_HOME/bin/java" || echo "Stop and select your installed Temurin 21 home above"
 export PATH="$JAVA_HOME/bin:$PATH"
 java -version
 work="$(mktemp -d)"
-unzip -q "$HOME/Downloads/SeekOS_Phase5.zip" -d "$work"
+unzip -q "$HOME/Downloads/SeekOS_Phase6.zip" -d "$work"
 src="$work/SeekOS"
 (cd "$src" && sh ./mvnw -v && sh ./mvnw clean verify)
 ```
 
 ## 4. Compare the download with your baseline
 
-The table at the end lists every changed path against the supplied Phase 4 Updated ZIP. The following preview uses your local checkout as the baseline. Local-only files may appear. Review differences before copying. Never delete local-only items to mirror the release.
+The table at the end lists every changed path against the supplied Phase 5 Updated ZIP. The following preview uses your local checkout as the baseline. Local-only files may appear. Review differences before copying. Never delete local-only items to mirror the release.
 
 ```sh
 cd "$repo"
@@ -58,7 +60,7 @@ fi
 echo "$backup"
 ```
 
-### Copy only the Phase 5 changes
+### Copy only the Phase 6 changes
 
 Run this block once. It verifies the current branch, clean status, original SHA-256 hashes, path collisions and symlinks before copying. It never deletes files or copies .git, .idea, target or local data. A failed hash can indicate local edits or different line endings. Compare the flagged files with IntelliJ Compare Files, preserve your edits and manually merge the delta listed at the end if your baseline differs. Do not bypass a failed check with a force copy.
 
@@ -66,73 +68,67 @@ Run this block once. It verifies the current branch, clean status, original SHA-
 (
   set -eu
   cd "$repo"
-  test "$(git branch --show-current)" = feat/phase-5-desktop
+  test "$(git branch --show-current)" = feat/phase-6-relevance
   test -z "$(git status --porcelain)"
-  test -f "$src/docs/PHASE5.md"
+  test -f "$src/docs/PHASE6.md"
   shasum -a 256 -c - <<'BASE'
-ad32a33a15a2914a36f96d3025b1809115202811fb4851d1570c47463e3f7bd5  .gitattributes
-1705c74aef5e93d056ab170c85162b7fb069591edccf896f9d46cf3b035aaa3c  README.md
-fecc5bf4c2c19d836b7b2fb4b11d0efdf6270bfbc512b8d2d941d688c5836f0f  docs/INTEGRATION.md
-44fb044785d8707b8f662c520b3609cfb94b550a2fb57033521eaec51f52a436  docs/PROGRESS.md
-868c18affc1c4450c55d47bd7a1722f7f38ded72cd552f3deb88741ba47d16a9  docs/VALIDATION.md
-f26e2f01aa415df43b6e36e3369d5f4fbdf88c3be9e9bc12ec8c1d0bb16b1db7  pom.xml
-710a4de84af03c470a39958cb4e2502261c048b72da20e6a54056f70b6d0d883  src/main/java/dev/seekos/watch/IndexingService.java
+81476290e342fb182d66d0336c6d30d8872668bbe77858fd375349fd3d9f3e66  README.md
+81de398272aa46737e92dd4f6cef7f586663382058c3a483d64659b86516e086  docs/INTEGRATION.md
+5ddf4b6ff2dfb2c2eefc362913b510ecf05900089aab0841e26c5071bb79f18d  docs/PROGRESS.md
+d46ffeca6bc0079c8e562fb0b7dd5b4900a830a01083b37643678f7d3e10d88f  docs/VALIDATION.md
+c62093121e45df339eed2f63dda96abb9fae95b832f6b9e5e71f3f02ddb04c7c  pom.xml
+62d61c0721882fc2b4c87f5ebc23b53b262168b009d4f1d4419dc58415633167  src/main/java/dev/seekos/cli/SeekOsCli.java
+04dc777e284944fdd648d703ad72c816970b19a1185c0161d3114040eedfe39a  src/main/java/dev/seekos/desktop/Controller.java
+22e57995a71f5838ba4a520c0c2fe62ab555a47259c180aeb6ea9607501407fa  src/main/java/dev/seekos/desktop/Dialogs.java
+705392296f766395d719e785a32a2dc2d3eb7512ebfceeda3ba79cb0dee4ec6d  src/main/java/dev/seekos/desktop/Monitor.java
+80bf07b10748266a1fc6b48b90813d1ae6f559424eb484419bb0f910be64ca64  src/main/java/dev/seekos/desktop/Results.java
+f9cc6c22bbc18a97cde79af9b4557f3ae979b97c7f8ddd0606342e3f4beebbf5  src/main/java/dev/seekos/desktop/SearchView.java
+4dd85e0e655feba759ad12d747ab8aa725a7d88d468ceb5d8bbdddc419a5eaee  src/main/java/dev/seekos/storage/FolderRefresh.java
+59b233e3c309b078cef3867b79dfd1bbbe585c7cfe10e9fe1aaf8b0135900cbf  src/main/java/dev/seekos/storage/WorkspaceIndex.java
+7e95a448104eb341fc6bc9498fbca9e0f4f57e5adbe6a4fe62a10f9e0bad4ed6  src/main/java/dev/seekos/watch/IndexingService.java
+5abc9df00ffe605848e8070a9df7286b235858acdb098fa0582eb0790c571d7b  src/main/resources/desktop/seekos.css
 BASE
   cat > "$work/added.txt" <<'ADDED'
-docs/DESIGN.md
-docs/INTEGRATION_PHASE4.md
-docs/PHASE5.md
-docs/UI_ARCHITECTURE.md
-docs/images/SeekOS_Phase5_Dark.png
-docs/images/SeekOS_Phase5_Light.png
-src/main/java/dev/seekos/desktop/Controller.java
-src/main/java/dev/seekos/desktop/Demo.java
-src/main/java/dev/seekos/desktop/Dialogs.java
-src/main/java/dev/seekos/desktop/FileAccess.java
-src/main/java/dev/seekos/desktop/Highlight.java
-src/main/java/dev/seekos/desktop/Latest.java
-src/main/java/dev/seekos/desktop/LocalState.java
-src/main/java/dev/seekos/desktop/Monitor.java
-src/main/java/dev/seekos/desktop/PreviewLoader.java
-src/main/java/dev/seekos/desktop/Reader.java
-src/main/java/dev/seekos/desktop/Results.java
-src/main/java/dev/seekos/desktop/SearchView.java
-src/main/java/dev/seekos/desktop/SeekApplication.java
-src/main/java/dev/seekos/desktop/Sidebar.java
-src/main/java/dev/seekos/desktop/Ui.java
-src/main/java/dev/seekos/storage/WorkspaceIndex.java
-src/main/resources/desktop/SeekOS.png
-src/main/resources/desktop/SeekOS.svg
-src/main/resources/desktop/demo/Codeforces/Algorithms/BinarySearch.java
-src/main/resources/desktop/demo/Codeforces/Maps/Frequency.java
-src/main/resources/desktop/demo/Codeforces/Templates/LowerBound.java
-src/main/resources/desktop/demo/Projects/SeekOS/demo/NotesOnly.java
-src/main/resources/desktop/demo/Projects/SeekOS/demo/Student.java
-src/main/resources/desktop/demo/Projects/SeekOS/src/SearchUtils.java
-src/main/resources/desktop/demo/Study notes/DSA/Algorithms.pdf
-src/main/resources/desktop/demo/Study notes/Interviews/Interview prep.txt
-src/main/resources/desktop/demo/Study notes/Revision/Search patterns.md
-src/main/resources/desktop/fonts/dm-mono/DMMono_400Regular.ttf
-src/main/resources/desktop/fonts/dm-mono/OFL.txt
-src/main/resources/desktop/fonts/inter/Inter_400Regular.ttf
-src/main/resources/desktop/fonts/inter/Inter_700Bold.ttf
-src/main/resources/desktop/fonts/inter/OFL.txt
-src/main/resources/desktop/icons.properties
-src/main/resources/desktop/seekos.css
-src/test/java/dev/seekos/desktop/DesktopMonitorTest.java
-src/test/java/dev/seekos/desktop/DesktopPackagingIT.java
-src/test/java/dev/seekos/desktop/DesktopPreviewTest.java
-src/test/java/dev/seekos/desktop/DesktopStateTest.java
-src/test/java/dev/seekos/desktop/WorkspaceTest.java
+docs/BENCHMARKS.md
+docs/INTEGRATION_PHASE5.md
+docs/PHASE6.md
+docs/benchmarks/1000-run.txt
+docs/benchmarks/1000-samples.csv
+docs/benchmarks/1000-summary.csv
+docs/benchmarks/5000-run.txt
+docs/benchmarks/5000-samples.csv
+docs/benchmarks/5000-summary.csv
+docs/images/Performance-Dark.png
+docs/images/Performance-Light.png
+src/main/java/dev/seekos/desktop/Dashboard.java
+src/main/java/dev/seekos/desktop/Performance.java
+src/main/java/dev/seekos/search/LatencyWindow.java
+src/main/java/dev/seekos/search/Relevance.java
+src/main/java/dev/seekos/storage/ResultCache.java
+src/test/java/dev/seekos/benchmark/SearchBenchmark.java
+src/test/java/dev/seekos/benchmark/SearchBenchmarkTest.java
+src/test/java/dev/seekos/cli/RelevanceJarIT.java
+src/test/java/dev/seekos/desktop/PerformanceTest.java
+src/test/java/dev/seekos/search/RelevanceTest.java
+src/test/java/dev/seekos/storage/CachePublicationTest.java
+src/test/java/dev/seekos/storage/ResultCacheTest.java
 ADDED
   cat > "$work/modified.txt" <<'MODIFIED'
-.gitattributes
 README.md
 docs/INTEGRATION.md
 docs/PROGRESS.md
 docs/VALIDATION.md
 pom.xml
+src/main/java/dev/seekos/cli/SeekOsCli.java
+src/main/java/dev/seekos/desktop/Controller.java
+src/main/java/dev/seekos/desktop/Dialogs.java
+src/main/java/dev/seekos/desktop/Monitor.java
+src/main/java/dev/seekos/desktop/Results.java
+src/main/java/dev/seekos/desktop/SearchView.java
+src/main/java/dev/seekos/storage/FolderRefresh.java
+src/main/java/dev/seekos/storage/WorkspaceIndex.java
 src/main/java/dev/seekos/watch/IndexingService.java
+src/main/resources/desktop/seekos.css
 MODIFIED
   while IFS= read -r rel; do
     if test -e "$rel" || test -L "$rel"; then
@@ -161,195 +157,172 @@ MODIFIED
 )
 ```
 
-## 5. Reload IntelliJ and verify
+## 5. IntelliJ and Mac smoke test
 
-Keep your existing project open. Use File → Project Structure → Project SDK → Temurin 21. Under Settings → Build Tools → Maven choose the wrapper. Select JDK 21 for the importer and runner. Use Reload All Maven Projects. Maven resolves OpenJFX and RichTextFX. Use a native arm64 JDK on M1 and keep the same terminal session.
+Use Project Structure → SDK → Temurin 21 (arm64). In Settings → Build Tools → Maven select the wrapper and set importer and runner JDK to 21. Reload All Maven Projects. Run from the same terminal.
 
 ```sh
 cd "$repo"
 java -version
 sh ./mvnw -v
 sh ./mvnw clean verify
-db="$work/demo.sqlite"
 java -jar target/seekos.jar examples "binary search"
-java -jar target/seekos.jar index demo --db "$db"
-java -jar target/seekos.jar search "uses:HashMap calls:getOrDefault" --db "$db"
-java -jar target/seekos.jar search "deadlock type:pdf" --db "$db"
+db="$work/demo.sqlite"
+java -jar target/seekos.jar index examples --db "$db"
+java -jar target/seekos.jar search "binary search" --db "$db"
+java -jar target/seekos.jar search "binary search" --db "$db" --sort relevance
 ```
 
-Expect 94 Surefire and 7 Failsafe passes. The CLI examples return Algorithms.txt line 1, five new demo documents, Student.java lines 6 and 14 and CS-Notes.pdf pages 1 and 4. Phase 5 keeps the Phase 4 schema and CLI. Use a separate GUI profile for the first run.
+Expect 117 Surefire and 8 Failsafe tests. Both commands using the examples database should find Algorithms.txt line 1. This is different from the nine-file desktop demo. Maven needs dependencies on first use. Indexing and searches operate locally.
 
-## 6. Launch the real desktop and test it
+## 6. Try the desktop in a disposable profile
 
 ```sh
-export SEEKOS_HOME="$work/desktop"
 mkdir -p "$work/Live Test"
 printf 'live="%s"\n' "$work/Live Test"
-sh ./mvnw javafx:run
+SEEKOS_HOME="$work/desktop" sh ./mvnw javafx:run
 ```
 
-The command keeps this terminal busy until you close the window. Copy the printed live assignment to a second terminal. The wrapper downloads its dependencies during initial setup. No JavaFX SDK path is needed.
-
-- [ ] First launch has an empty library. Choose Try demo, wait for Watching 3 folders and confirm nine files with a blank query.
-- [ ] Search `binary search`. Expect six results with Java 3, PDF 1, Notes 2. Select BinarySearch.java at line 3. Check indentation, highlights, both scroll directions where needed, copy selection and complete source. Press Enter and Esc. Double-click another result.
-- [ ] Compare `getOrDefault` with `calls:getOrDefault` and `method:getOrDefault`. NotesOnly.java has a string and a declaration. Only Frequency.java and Student.java contain real calls. Try `uses:HashMap calls:getOrDefault` and `calls:`. Type rapidly and check that the final query wins.
-- [ ] Select Algorithms.pdf page 2. Change pages, zoom, reset Fit and copy text. Search `deadlock type:pdf` for page 3. `deadlock binary type:pdf` has no same-page match. Try Markdown, TXT and a fenced code section.
-- [ ] Test all category tabs, folder filtering, reset and Show results. Try all sort options. Open Search syntax and pick an example. Hover long names for their path. Right-click a result to copy its path, reveal, refresh or open externally. Grant OS permissions only to folders you want indexed.
-- [ ] Check ⌘ K, ⌘ B, ⌘ Shift L, arrows, Enter and Esc. Drag the divider, resize below 800 px, return from the full reader, maximize and restore. Check Shortcuts, Settings, About and Local database.
-- [ ] Star two files, open both, clear the query and inspect Starred and Recent. Unstar one. Choose light mode and change the window bounds. Close the app, wait for Maven to finish and repeat `sh ./mvnw javafx:run` in the same terminal. Verify saved roots, theme, stars, history and dimensions.
-- [ ] Disable search history, run a query and confirm that it was not added. Clear searches and recent files separately. Restart to verify persistence. Enable history again if desired.
-
-### Isolated watcher walkthrough
-
-In the GUI, add the printed Live Test folder via the plus button. Review the path and confirm. Try adding it again and adding a child folder to check overlap protection. Leave the query `liveprobe` active. In terminal 2, paste the earlier printed `live=...` assignment. Use only that empty temporary folder.
+1. In Settings → Indexing → Performance check the empty state. Choose Try demo and wait for 3 folders and 9 files. Search `binary search` for 6 matches (3 Java, 1 PDF, 2 Notes). Expect BinarySearch.java line 3 first, then select Algorithms.pdf for page 2.
+2. Check `getOrDefault` (3), `calls:getOrDefault` (2), `method:getOrDefault` (1), `uses:HashMap calls:getOrDefault` (2) and `deadlock type:pdf` (Algorithms.pdf page 3). Check File name, File type, Default and Relevance. Star a file and check Recent after opening a demo file. Check Command+K, Escape, preview zoom, Retina text and both themes at different window sizes.
+3. Alternate two queries and return to the first. Check hit count and rolling latency. Reset metrics should keep entries, Clear cache should keep counters and library contents. Disable history and check the cache turns off. Re-enable it.
+4. Use Add folder for the printed Live Test path. In a second Terminal paste the printed `live="..."` assignment. Run the following **one line at a time** in that disposable folder only. Search `liveprobe` twice after creation. Check the new preview, filename and final zero matches after each operation. Wait for the watcher between operations. Pause, create another test file and resume to check reconciliation.
 
 ```sh
-test -n "$live" && test -d "$live" && printf 'liveprobe one\n' > "$live/Note.txt"
+test -d "$live" && printf 'liveprobe first\n' > "$live/Probe.txt"
+test -f "$live/Probe.txt" && printf 'liveprobe edited\n' > "$live/Probe.txt"
+test -f "$live/Probe.txt" && mv -n "$live/Probe.txt" "$live/After.txt"
+test -f "$live/After.txt" && rm -i "$live/After.txt"
 ```
 
-Wait for one result. Pause in the bottom bar. Run the next block. Search `secondprobe`. It should stay absent until you resume or manually refresh.
+Quit normally, then rerun the launch command with the same temporary profile. Verify persistence and session-only counters. Quit again before benchmarking. Leaving the subshell or closing the app does not remove the temporary files. Retain your backup separately.
+
+## 7. Measure locally
+
+Run from the verified checkout. Use the same shell where work was set. Use a new output directory for each run.
 
 ```sh
-test -f "$live/Note.txt" && printf 'secondprobe two\n' > "$live/Note.txt"
+(
+  set -e
+  out="$(mktemp -d)"
+  echo "$out"
+  for n in 1000 5000; do
+    java -Xmx512m -cp target/test-classes:target/seekos.jar dev.seekos.benchmark.SearchBenchmark "$n" "$out"
+  done
+)
 ```
 
-Resume. Check the new hit. Star it, then rename the disposable file. Wait for the new filename and check that the old star is gone.
+Compare only equivalent workloads. See docs/BENCHMARKS.md for the Linux evidence, interpretation and raw results. A first search after clearing the Java cache can still use the OS page cache.
 
-```sh
-test -f "$live/Note.txt" && mv "$live/Note.txt" "$live/Renamed.txt"
+## 8. Windows PowerShell
+
+Use Temurin 21 on PATH in the extracted SeekOS folder. Check each command succeeds. Close the app before running the benchmark.
+
+```powershell
+java -version
+.\mvnw.cmd -v
+.\mvnw.cmd clean verify
+if ($LASTEXITCODE -ne 0) { throw "Build failed" }
+$work = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
+New-Item -ItemType Directory -Path $work | Out-Null
+$db = Join-Path $work "demo.sqlite"
+java -jar target/seekos.jar examples "binary search"
+java -jar target/seekos.jar index examples --db $db
+java -jar target/seekos.jar search "binary search" --db $db --sort relevance
+$oldHome = $env:SEEKOS_HOME
+try {
+    $env:SEEKOS_HOME = Join-Path $work "desktop"
+    .\mvnw.cmd javafx:run
+} finally { $env:SEEKOS_HOME = $oldHome }
+foreach ($n in 1000,5000) {
+    java -Xmx512m -cp "target\test-classes;target\seekos.jar" dev.seekos.benchmark.SearchBenchmark $n $work
+    if ($LASTEXITCODE -ne 0) { throw "Benchmark failed" }
+}
 ```
 
-Move the file outside the watched root to simulate a deletion. The result should disappear.
+## 9. Review and prepare a PR
 
-```sh
-test -f "$live/Renamed.txt" && mv "$live/Renamed.txt" "$live/../retained.txt"
-```
-
-Move it back, refresh the folder and confirm that the query returns it again.
-
-```sh
-test -f "$live/../retained.txt" && mv "$live/../retained.txt" "$live/Renamed.txt"
-```
-
-Use Manage folders to inspect the path. Try Cancel first, then confirm removal. Check `ls "$live"` to verify that the file is still present. Close the app in terminal 1. For regular use run `unset SEEKOS_HOME` in that terminal before launching again. You can run the CLI watcher on a separate database with `java -jar target/seekos.jar watch "$work/Live Test" --db "$work/watch.sqlite" --threads 4 --queue-size 100 --debounce-ms 400`. Stop it with Ctrl+C.
-
-## 7. Review and commit only the release delta
-
-Run this in terminal 1. Review the staged files and the diff before committing. The path list came from step 4. Confirm that no database, personal file or build output is staged. Resolve unexpected changes first.
+Use the original zsh terminal after the copy. Verify all paths match the manifest and no profiles, build outputs, IDE settings or new secrets are staged. This stage command targets only the listed delta. Review the diff before deciding to commit.
 
 ```sh
 cd "$repo"
 git status --short
-git diff --stat
+git diff --check
 git add --pathspec-from-file="$work/changes.txt"
-git diff --cached --stat
 git diff --cached --check
+git diff --cached --stat
 git diff --cached
 ```
 
-Use the following professional commit message. The push and PR steps are for the repository owner to run after review.
+Suggested local commit after approval of the staged changes
 
 ```sh
-git commit -m "feat(desktop): add offline JavaFX search, live indexing and document previews"
-git push -u origin feat/phase-5-desktop
+git commit -m "Add deterministic search ranking, bounded result caching and local performance metrics" -m "Preserve CLI defaults and SQLite v2. Verify cache invalidation and include reproducible scan and index benchmarks."
 ```
 
-## 8. Open and verify the pull request
+**PR title** · Rank eligible results and measure local search performance
 
-Use your existing private repository. On GitHub choose Compare & pull request, base `main`, compare `feat/phase-5-desktop`. Use the title and body from this optional authenticated GitHub CLI equivalent. Update the test evidence to reflect your local run.
+**PR description**
 
-```sh
-gh pr create --base main --head feat/phase-5-desktop \
-  --title "Add the SeekOS JavaFX desktop client and offline document readers" \
-  --body "$(cat <<'PR'
-## Summary
-- Connect the JavaFX desktop to the existing search engine, SQLite schema and watcher.
-- Add folder management, live filters, Java and PDF readers, local preferences and both themes.
-- Preserve CLI packaging, the Windows UTF-8 fix and existing CI checks.
+- Add deterministic desktop relevance and opt-in indexed CLI sorting.
+- Cache immutable hits with post-commit invalidation, privacy controls and stale-request protection.
+- Show local session metrics in both themes. Include Java 21 regression coverage and synthetic search measurements.
+- Linux validation passed 125 tests plus JavaFX smoke checks and 1k/5k parity runs. Add your Mac observations here. Confirm the existing CI matrix before merging. Installer work stays in Phase 7.
 
-## Verification
-- Linux release validation passed 101 tests, including all 76 baseline tests.
-- Desktop and CLI checks are documented in docs/VALIDATION.md.
-- Review screenshots in docs/images and complete native desktop checks before release.
-PR
-)"
-gh pr checks --watch
-```
+Use your normal private repo process to publish the branch and open a PR against main after review. No push, remote build or release was performed for this handoff.
 
-Inspect the Actions tab for all three jobs on the latest commit. Wait for green Windows, macOS and Ubuntu results plus required approvals. If a check fails, fix the same branch and rerun it. After successful review use Squash and merge on GitHub, then update your checkout.
+## 10. Exact delta against SeekOS_Phase5_Updated.zip
 
-```sh
-git switch main
-git pull --ff-only origin main
-git status --short --branch
-```
+All paths are relative to the SeekOS root. The archive has 133 regular files. The prior integration guide survives as docs/INTEGRATION_PHASE5.md. Wrapper files, hidden configuration, workflow, demos, fonts, licenses and original tests remain intact.
 
-## 9. Exact file manifest
-
-Compared with `SeekOS_Phase4_Updated.zip`, the release contains 110 files. The following paths match the copy manifest. The Phase 4 handoff is preserved as an additional historical copy. No original path was removed or renamed.
-
-### Modified files (7)
+### Modified (15)
 
 ```text
-.gitattributes
 README.md
 docs/INTEGRATION.md
 docs/PROGRESS.md
 docs/VALIDATION.md
 pom.xml
-src/main/java/dev/seekos/watch/IndexingService.java
-```
-
-### New files (45)
-
-```text
-docs/DESIGN.md
-docs/INTEGRATION_PHASE4.md
-docs/PHASE5.md
-docs/UI_ARCHITECTURE.md
-docs/images/SeekOS_Phase5_Dark.png
-docs/images/SeekOS_Phase5_Light.png
+src/main/java/dev/seekos/cli/SeekOsCli.java
 src/main/java/dev/seekos/desktop/Controller.java
-src/main/java/dev/seekos/desktop/Demo.java
 src/main/java/dev/seekos/desktop/Dialogs.java
-src/main/java/dev/seekos/desktop/FileAccess.java
-src/main/java/dev/seekos/desktop/Highlight.java
-src/main/java/dev/seekos/desktop/Latest.java
-src/main/java/dev/seekos/desktop/LocalState.java
 src/main/java/dev/seekos/desktop/Monitor.java
-src/main/java/dev/seekos/desktop/PreviewLoader.java
-src/main/java/dev/seekos/desktop/Reader.java
 src/main/java/dev/seekos/desktop/Results.java
 src/main/java/dev/seekos/desktop/SearchView.java
-src/main/java/dev/seekos/desktop/SeekApplication.java
-src/main/java/dev/seekos/desktop/Sidebar.java
-src/main/java/dev/seekos/desktop/Ui.java
+src/main/java/dev/seekos/storage/FolderRefresh.java
 src/main/java/dev/seekos/storage/WorkspaceIndex.java
-src/main/resources/desktop/SeekOS.png
-src/main/resources/desktop/SeekOS.svg
-src/main/resources/desktop/demo/Codeforces/Algorithms/BinarySearch.java
-src/main/resources/desktop/demo/Codeforces/Maps/Frequency.java
-src/main/resources/desktop/demo/Codeforces/Templates/LowerBound.java
-src/main/resources/desktop/demo/Projects/SeekOS/demo/NotesOnly.java
-src/main/resources/desktop/demo/Projects/SeekOS/demo/Student.java
-src/main/resources/desktop/demo/Projects/SeekOS/src/SearchUtils.java
-src/main/resources/desktop/demo/Study notes/DSA/Algorithms.pdf
-src/main/resources/desktop/demo/Study notes/Interviews/Interview prep.txt
-src/main/resources/desktop/demo/Study notes/Revision/Search patterns.md
-src/main/resources/desktop/fonts/dm-mono/DMMono_400Regular.ttf
-src/main/resources/desktop/fonts/dm-mono/OFL.txt
-src/main/resources/desktop/fonts/inter/Inter_400Regular.ttf
-src/main/resources/desktop/fonts/inter/Inter_700Bold.ttf
-src/main/resources/desktop/fonts/inter/OFL.txt
-src/main/resources/desktop/icons.properties
+src/main/java/dev/seekos/watch/IndexingService.java
 src/main/resources/desktop/seekos.css
-src/test/java/dev/seekos/desktop/DesktopMonitorTest.java
-src/test/java/dev/seekos/desktop/DesktopPackagingIT.java
-src/test/java/dev/seekos/desktop/DesktopPreviewTest.java
-src/test/java/dev/seekos/desktop/DesktopStateTest.java
-src/test/java/dev/seekos/desktop/WorkspaceTest.java
 ```
 
-### Deleted or renamed files (0)
+### Added (23)
 
-None. No deletion command is necessary.
+```text
+docs/BENCHMARKS.md
+docs/INTEGRATION_PHASE5.md
+docs/PHASE6.md
+docs/benchmarks/1000-run.txt
+docs/benchmarks/1000-samples.csv
+docs/benchmarks/1000-summary.csv
+docs/benchmarks/5000-run.txt
+docs/benchmarks/5000-samples.csv
+docs/benchmarks/5000-summary.csv
+docs/images/Performance-Dark.png
+docs/images/Performance-Light.png
+src/main/java/dev/seekos/desktop/Dashboard.java
+src/main/java/dev/seekos/desktop/Performance.java
+src/main/java/dev/seekos/search/LatencyWindow.java
+src/main/java/dev/seekos/search/Relevance.java
+src/main/java/dev/seekos/storage/ResultCache.java
+src/test/java/dev/seekos/benchmark/SearchBenchmark.java
+src/test/java/dev/seekos/benchmark/SearchBenchmarkTest.java
+src/test/java/dev/seekos/cli/RelevanceJarIT.java
+src/test/java/dev/seekos/desktop/PerformanceTest.java
+src/test/java/dev/seekos/search/RelevanceTest.java
+src/test/java/dev/seekos/storage/CachePublicationTest.java
+src/test/java/dev/seekos/storage/ResultCacheTest.java
+```
+
+### Deleted (0)
+
+None.

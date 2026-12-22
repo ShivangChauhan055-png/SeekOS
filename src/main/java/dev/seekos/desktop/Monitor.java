@@ -16,6 +16,8 @@ import java.util.function.Consumer;
 final class Monitor implements AutoCloseable {
     record Status(List<Path> folders, List<Path> available, String label, String detail,
                   boolean paused, boolean committed) {}
+    private volatile long files;
+    private volatile Performance.Batch lastBatch;
     private final Path db;
     final WorkspaceIndex index;
     private final Consumer<Status> listener;
@@ -35,6 +37,7 @@ final class Monitor implements AutoCloseable {
     void start(boolean paused) throws IOException {
         this.paused = paused;
         folders = index.initialize();
+        files = index.fileCount();
         connect();
     }
 
@@ -66,8 +69,13 @@ final class Monitor implements AutoCloseable {
         service = null;
     }
 
-    private String summary(IndexStore.Refresh r, long total) {
-        return total + (total == 1 ? " file indexed" : " files indexed") + "\nLast update   "
+    Performance.Library library() { return new Performance.Library(files, lastBatch); }
+    void resetBatch() { lastBatch = null; }
+
+    private void record(IndexStore.Refresh r, long total, long millis) {
+        files = total;
+        lastBatch = new Performance.Batch(r, millis);
+        detail = total + (total == 1 ? " file indexed" : " files indexed") + "\nLast update   "
                 + r.added() + " new · " + r.changed() + " changed · " + r.skipped() + " skipped · "
                 + r.deleted() + " deleted";
     }
@@ -89,7 +97,7 @@ final class Monitor implements AutoCloseable {
         }, event -> {
             if (ticket != generation) return;
             var r = event.delta();
-            detail = summary(r, event.indexedFiles());
+            record(r, event.indexedFiles(), event.durationMillis());
             boolean changed = r.added() + r.changed() + r.deleted() > 0;
             report(event.state() == IndexingService.State.WATCHING ? idle() : "Indexing…", event.initial() || changed);
         });
@@ -124,6 +132,7 @@ final class Monitor implements AutoCloseable {
         try {
             index.register(paths);
             folders = index.initialize();
+            files = index.fileCount();
         } finally { connect(); }
         if (paused) for (Path path : paths) refresh(path);
     }
@@ -134,6 +143,7 @@ final class Monitor implements AutoCloseable {
             detail = "";
             index.remove(folder);
             folders = index.initialize();
+            files = index.fileCount();
         } finally { connect(); }
     }
 
@@ -158,7 +168,7 @@ final class Monitor implements AutoCloseable {
         try (var writer = new DatabaseWriter(db, IndexingConfig.defaults(), stats)) {
             for (Path root : targets) {
                 var r = writer.refresh(root);
-                detail = summary(r, stats.snapshot().indexedFiles());
+                record(r, stats.snapshot().indexedFiles(), stats.snapshot().durationMillis());
             }
         } finally { report(idle(), true); }
     }

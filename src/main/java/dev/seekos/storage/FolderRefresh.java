@@ -50,7 +50,9 @@ final class FolderRefresh {
             batch.validate();
             if (!scanner.root(root).equals(root)) throw new IOException("Root changed during indexing.");
             long total = scalar(db, "SELECT count(*) FROM files") + added - deleted;
+            boolean dirty = folder == 0 || scalar(db, "SELECT EXISTS(SELECT 1 FROM delta)") != 0;
             var result = publish(db, batch, root, version);
+            if (dirty) ResultCache.committed(actualDb);
             stats.committed(total, paths.size(), System.nanoTime() - start);
             return result;
         } catch (SQLException failure) {
