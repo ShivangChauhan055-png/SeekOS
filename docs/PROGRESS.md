@@ -1,7 +1,7 @@
 # SeekOS progress
 
-**Current** · P6, relevance, session cache and measurement
-**Next** · P7, distribution and native verification (planned only)
+**Current** · P7, SeekOS 1.0.0 release candidate
+**Release gate** · Native validation, redistribution review and manual approval
 **Product** · Offline desktop search for Windows, macOS and Linux
 
 | Phase | Deliverable | Status |
@@ -12,8 +12,7 @@
 | P4 | Java AST filters, precise code lines and text PDF page search | Implemented |
 | P5 | JavaFX desktop search, preview, folder management and settings | Implemented |
 | P6 | Ranking, bounded cache, dashboard and benchmarks | Implemented |
-| P7 | Platform builds, installer tests and release documentation | Planned |
-| Later | DOCX, OCR, global shortcut, optional local semantic search, separate download site | Backlog |
+| P7 | Platform builds, installer tests and release documentation | Candidate, host checks pending |
 
 ## P1 evidence
 
@@ -127,3 +126,9 @@ and verify rollback, duplicate prevention and executable JAR packaging.
 - Ran `sh ./mvnw clean verify` before changes (101 passes) and after changes (125 passes). Linux JavaFX ran via `sh ./mvnw javafx:run` in a disposable profile. [Verification](VALIDATION.md)
 - Ran the isolated [benchmark](BENCHMARKS.md) at 1,000 and 5,000 files. Search and ranking timings are separate. Largest measured query returned 5,000 files.
 - Check macOS arm64 and Windows natively. Keep one writer per active profile. P7 will address runtime images, native installers and release validation. No packaging or publishing work was performed in P6.
+
+## Phase 7 · 22 December 2026
+
+- Prepared 1.0.0 as the final planned milestone. Added a dedicated desktop artifact, branded native launchers, bundled runtime, package checks, an independent Actions workflow, checksums and [installation instructions](INSTALL.md). The original CLI, indexing code and schema v2 remain in place.
+- Preserved the [development README](README_PHASE6.md). Rechecked both sizes of the earlier [Mac and Linux datasets](BENCHMARKS.md) against the raw samples.
+- Debian 13 x86_64 passed the baseline (125 tests), candidate (131 tests) and native Linux image and DEB checks. See [validation and open gates](VALIDATION.md). No remote workflow, signing or publication was performed here.

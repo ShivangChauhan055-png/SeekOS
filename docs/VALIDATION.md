@@ -1,3 +1,43 @@
+# SeekOS 1.0.0 release candidate · 22 December 2026
+
+Debian 13 x86_64, OpenJDK and jpackage 21.0.13.1, Maven Wrapper 3.9.11, dpkg-deb 1.22.22. The build used a matching full JDK including jmods in a temporary workspace. No machine-wide changes were required.
+
+| `sh ./mvnw clean verify` | Unit | Integration | Total | Failures / errors / skipped |
+| --- | ---: | ---: | ---: | --- |
+| Uploaded Phase 6 baseline | 117 | 8 | 125 | 0 / 0 / 0 |
+| Candidate, standard | 121 | 10 | 131 | 0 / 0 / 0 |
+| Candidate, desktop profile | 121 | 10 | 131 | 0 / 0 / 0 |
+
+All original tests and CI are preserved. ReleaseTest and DistributionIT add six checks. An initial new test attempted to initialize a desktop class under the deliberately restricted CLI classpath. It now checks archive contents and launcher metadata without loading the UI. The classpath warning for JavaFX during early native tests was resolved by linking the platform modules.
+
+| Host and format | Build | Image launch | Installer made | Install | Installed launch | Offline | Uninstall | SHA-256 | Signing |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Linux x86_64 portable tar | Pass | Window + engine | n/a | n/a | n/a | See DEB twin | n/a | Pass | Unsigned |
+| Linux x86_64 DEB | Pass | Extracted window + engine | Pass | Blocked | Pending | Extracted engine only | Pending | Pass | Unsigned |
+| Linux x86_64 RPM | Pending | Same image target | Pending | Pending | Pending | Pending | Pending | Pending | None |
+| macOS arm64 app | Pending | Pending | n/a | n/a | n/a | Pending | n/a | Pending | None verified |
+| macOS arm64 DMG | Pending | Pending | Pending | Pending | Pending | Pending | Pending | Pending | None verified |
+| Windows x64 portable ZIP | Pending | Pending | n/a | n/a | n/a | Pending | n/a | Pending | None |
+| Windows x64 EXE setup | Pending | Pending | Pending | Pending | Pending | Pending | Pending | Pending | None |
+| Windows x64 MSI | Pending | Pending | Pending | Pending | Pending | Pending | Pending | Pending | None |
+
+Pending means untested. No signing credentials were used. A local macOS toolchain may apply ad-hoc signing. Developer ID, notarization, Windows publisher trust and public release remain unverified.
+
+## Observed locally
+
+- `sh packaging/package.sh deb --window` ran on Xvfb. Smoke tests ran outside the checkout, using new Unicode paths, no JAVA_HOME and no external Java on PATH. CLI sanity check in its own JVM with `java -jar target/seekos.jar examples "binary search"` returned `Algorithms.txt:1`. Python packaging tests passed (4). The benchmark audit checked 1,600 samples from the two hosts.
+- A packaged window was exercised interactively during development before the final diagnostic home safeguard. Checked the empty state, Try demo, both themes, Java and PDF previews, ranking, Settings and Performance, repeated lookup, live create/edit/rename/delete, pause/resume, folder removal with sources retained, quit and restart with persisted preferences. The Linux screenshot shows that run. The virtual display emitted GTK and network-interface diagnostics. Native desktop menu integration is still open.
+- A copy of a synthetic Phase 6 profile, with root paths redirected to temporary copies, reopened at schema 2 with 3 folders, 9 files and 6 matches. Integrity passed with zero foreign-key violations. No personal profile was used.
+- The final packaged self-test checked 3 roots and 9 files. `binary search` gave 6 results with BinarySearch.java line 3 first and Algorithms.pdf page 2. `getOrDefault`, `calls:getOrDefault` and `method:getOrDefault` gave 3, 2 and 1. `deadlock type:pdf` matched page 3. Source reading, PDF pixels, cache reuse and JavaFX window initialization passed. Individual query assertions used the engine and desktop result model.
+- Inspected package name, version, architecture, desktop entry, launcher and icon. Compared extracted DEB application payload against the portable tar byte for byte. The extracted DEB launcher passed the engine test with outbound connections denied, and separately passed the Xvfb window test. Full disconnected GUI operation remains pending. An unprivileged disposable dpkg root could not change file ownership. Extraction does not establish installation.
+- rpmbuild was unavailable. Tool downloads timed out, including four uncached transitive artifacts for the development-only `javafx:run` plugin. That goal remains to be rerun on a connected development machine with a fresh profile. Native JavaFX and Maven verification ran independently. No hosted Actions or native Mac/Windows jobs were executed here.
+
+## Reproduce and finish
+
+Follow [native host setup](PACKAGING.md) and [installer commands and smoke checklist](INSTALL.md). On a clean Mac run `sh packaging/package.sh all --window` and `hdiutil verify target/release/SeekOS-1.0.0-macos-arm64.dmg`. On Windows use `.\packaging\package.ps1 -Target all -Window`. Test each installer in its own clean VM. On Ubuntu use `xvfb-run -a sh packaging/package.sh all --window`. On Fedora use `sh packaging/package.sh rpm --window`. Check hashes and test disconnected launch, menu icon, update safety and uninstall manually. Only test disposable installations.
+
+---
+
 # Phase 6 validation · 22 December 2026
 
 Debian 13 x86_64, OpenJDK 21.0.13.1, Maven Wrapper 3.9.11. Temporary Maven cache and network settings stayed outside the source tree. Run `sh ./mvnw clean verify` in the root with Java 21.

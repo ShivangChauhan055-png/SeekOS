@@ -53,6 +53,7 @@ final class Controller {
     int tab;
     boolean narrow, small, compact, expanded;
     private boolean closed, ready;
+    boolean ready() { return ready; }
     private double ratio;
     private final StackPane welcome = new StackPane();
 

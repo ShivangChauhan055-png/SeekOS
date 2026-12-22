@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=SeekOS
+Comment=Search local Java code, text, Markdown and PDFs
+Exec=/opt/seekos/bin/SeekOS
+Icon=/opt/seekos/lib/SeekOS.png
+Terminal=false
+Categories=Utility;Development;
+StartupWMClass=dev.seekos.desktop.SeekApplication

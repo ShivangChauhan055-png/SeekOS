@@ -1,0 +1,13 @@
+files=5000
+seed=62026
+generation_ms=471.452
+index_ms=795.263
+files_per_second=6287.23
+db_bytes=1740800
+wal_bytes=0
+shm_bytes=32768
+total_bytes=1773568
+os=Mac OS X aarch64
+java=Eclipse Adoptium 21.0.13.1
+processors=8
+max_heap_bytes=536870912
