@@ -135,9 +135,9 @@ final class Dialogs {
         });
         section("General");
         option("Keyboard shortcuts", "View", false, this::shortcuts);
-        option("About SeekOS", "0.6.0", false, () -> {
+        option("About SeekOS", DesktopLauncher.VERSION, false, () -> {
             open("About SeekOS");
-            info("SeekOS 0.6.0  ·  Java 21");
+            info("SeekOS " + DesktopLauncher.VERSION + "  ·  Java 21");
             info("Local search for code, PDFs and notes. Your documents stay on this computer.");
             info("Built with JavaFX, RichTextFX, SQLite, JavaParser and PDFBox. Inter and DM Mono are bundled under the SIL Open Font License.");
             action("Back to settings", this::settings);

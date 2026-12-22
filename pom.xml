@@ -4,9 +4,10 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>dev.seekos</groupId>
   <artifactId>seekos</artifactId>
-  <version>0.6.0-SNAPSHOT</version>
+  <version>1.0.0</version>
   <name>SeekOS</name>
   <properties>
+    <seekos.distribution>false</seekos.distribution>
     <maven.compiler.source>21</maven.compiler.source>
     <maven.compiler.target>21</maven.compiler.target>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -46,6 +47,14 @@
     </dependency>
   </dependencies>
   <build>
+    <resources>
+      <resource><directory>src/main/resources</directory></resource>
+      <resource>
+        <directory>src/main/version</directory>
+        <targetPath>desktop</targetPath>
+        <filtering>true</filtering>
+      </resource>
+    </resources>
     <finalName>seekos</finalName>
     <plugins>
       <plugin>
@@ -137,6 +146,11 @@
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-failsafe-plugin</artifactId>
         <version>3.5.2</version>
+        <configuration>
+          <systemPropertyVariables>
+            <seekos.distribution>${seekos.distribution}</seekos.distribution>
+          </systemPropertyVariables>
+        </configuration>
         <executions>
           <execution>
             <goals><goal>integration-test</goal><goal>verify</goal></goals>
@@ -145,4 +159,37 @@
       </plugin>
     </plugins>
   </build>
+  <!-- Stage runtime dependencies only for the native distribution. -->
+  <profiles>
+    <profile>
+      <id>desktop</id>
+      <properties><seekos.distribution>true</seekos.distribution></properties>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-jar-plugin</artifactId>
+            <version>3.4.2</version>
+            <executions>
+              <execution>
+                <id>desktop-jar</id>
+                <phase>prepare-package</phase>
+                <goals><goal>jar</goal></goals>
+                <configuration>
+                  <classifier>desktop</classifier>
+                  <archive>
+                    <manifest>
+                      <mainClass>dev.seekos.desktop.DesktopLauncher</mainClass>
+                      <addClasspath>true</addClasspath>
+                      <classpathLayoutType>repository</classpathLayoutType>
+                    </manifest>
+                  </archive>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>

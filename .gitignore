@@ -18,3 +18,5 @@ Thumbs.db
 *.key
 *.p12
 *.jks
+__pycache__/
+*.pyc

@@ -12,6 +12,7 @@ import java.nio.channels.*;
 import java.util.List;
 
 public final class SeekApplication extends Application {
+    static volatile boolean windowVerified;
     private final Path home = LocalState.home();
     private LocalState preferences;
     private Controller controller;
@@ -56,6 +57,20 @@ public final class SeekApplication extends Application {
         stage.show();
         if (p.maximized) stage.setMaximized(true);
         controller.begin();
+        if (getParameters().getRaw().equals(List.of("--smoke-window"))) {
+            var poll = new javafx.animation.Timeline();
+            poll.getKeyFrames().add(new javafx.animation.KeyFrame(javafx.util.Duration.millis(250), event -> {
+                if (controller.ready() && stage.isShowing() && !stage.getIcons().isEmpty()) {
+                    stage.getScene().getRoot().applyCss();
+                    windowVerified = !stage.getIcons().getFirst().isError();
+                    poll.stop();
+                    stage.close();
+                }
+            }));
+            poll.setCycleCount(80);
+            poll.setOnFinished(event -> stage.close());
+            poll.play();
+        }
     }
 
     @Override public void stop() {
