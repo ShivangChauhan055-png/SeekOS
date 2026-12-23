@@ -1,6 +1,6 @@
 # Native distribution guide
 
-The numeric version comes from pom.xml. Maven filters a small resource for About, the launcher uses the same value for diagnostic evidence, and packaging reads the POM for IDs, installer versions and filenames. The proposed tag is `v1.0.0`. No workflow in this project publishes a release.
+The numeric version comes from pom.xml. Maven filters a small resource for About, the launcher uses the same value for diagnostic evidence, and packaging reads the POM for IDs, installer versions and filenames. The proposed tag is `v1.1.0`. No workflow in this project publishes a release.
 
 ## Host setup
 

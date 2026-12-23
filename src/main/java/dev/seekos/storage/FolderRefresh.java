@@ -29,9 +29,12 @@ final class FolderRefresh {
         this.stats = stats;
     }
 
-    IndexStore.Refresh run(DatabaseWriter.Batch batch) throws IOException, InterruptedException {
+    IndexStore.Refresh run(DatabaseWriter.Batch batch, boolean singleFile) throws IOException, InterruptedException {
         long start = System.nanoTime();
-        Path root = scanner.root(batch.root());
+        Path root = scanner.root(singleFile ? batch.root().getParent() : batch.root());
+        Path source = singleFile ? batch.root() : root;
+        if (singleFile && (!batch.full() || !root.equals(source.getParent()) || !FolderScanner.supported(source)))
+            throw new IOException("Invalid file selection.");
         if (!batch.full() && !root.equals(batch.root())) throw new IOException("Watch root changed.");
         if (Files.exists(database, NOFOLLOW_LINKS) && !Files.isRegularFile(database, NOFOLLOW_LINKS)) {
             throw new IOException("Choose a regular database file.");
@@ -40,9 +43,20 @@ final class FolderRefresh {
         try (Connection db = DriverManager.getConnection("jdbc:sqlite:" + database.toUri().toASCIIString())) {
             initialize(db);
             long version = scalar(db, "PRAGMA data_version");
-            long folder = folderId(db, root);
+            long folder = folderId(db, source);
+            if (folder != 0 && scalar(db, "SELECT count(*) FROM sqlite_schema WHERE name='file_sources'") != 0) {
+                boolean registeredFile = scalar(db, "SELECT count(*) FROM file_sources WHERE folder_id=" + folder) != 0;
+                if (registeredFile != singleFile) throw new IOException("The selected source type changed.");
+            } else if (singleFile) throw new IOException("File is no longer registered.");
             Path actualDb = database.toRealPath();
-            List<Path> paths = batch.full() ? scanner.completeListing(root) : new ArrayList<>(batch.changes().keySet());
+            List<Path> paths;
+            if (singleFile) {
+                paths = new ArrayList<>();
+                // An absent file reconciles to zero rows. Never enumerate its parent.
+                if (!Files.notExists(source, NOFOLLOW_LINKS)) paths.add(source);
+            } else {
+                paths = batch.full() ? scanner.completeListing(root) : new ArrayList<>(batch.changes().keySet());
+            }
             paths.removeIf(file -> FolderScanner.databaseFile(file, actualDb));
             var previous = metadata(db, folder, root, paths, batch.full());
             batch.validate();
@@ -51,7 +65,7 @@ final class FolderRefresh {
             if (!scanner.root(root).equals(root)) throw new IOException("Root changed during indexing.");
             long total = scalar(db, "SELECT count(*) FROM files") + added - deleted;
             boolean dirty = folder == 0 || scalar(db, "SELECT EXISTS(SELECT 1 FROM delta)") != 0;
-            var result = publish(db, batch, root, version);
+            var result = publish(db, batch, source, version);
             if (dirty) ResultCache.committed(actualDb);
             stats.committed(total, paths.size(), System.nanoTime() - start);
             return result;

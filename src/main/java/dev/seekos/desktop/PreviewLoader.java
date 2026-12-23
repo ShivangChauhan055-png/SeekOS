@@ -54,7 +54,7 @@ final class PreviewLoader {
             }
             int total = doc.getNumberOfPages();
             if (total > limits.maxPages()) throw new IOException("PDF exceeds the page limit.");
-            if (number < 1 || number > total) throw new IOException("Page unavailable. Refresh the folder.");
+            if (number < 1 || number > total) throw new IOException("Page unavailable. Refresh the source.");
             var page = doc.getPage(number - 1);
             var box = page.getCropBox();
             boolean side = page.getRotation() % 180 != 0;

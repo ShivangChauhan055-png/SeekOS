@@ -1,5 +1,6 @@
 package dev.seekos.desktop;
 
+import dev.seekos.extract.PdfLimits;
 import dev.seekos.indexing.IndexingConfig;
 import dev.seekos.indexing.IndexingStats;
 import dev.seekos.search.FolderScanner;
@@ -14,14 +15,17 @@ import java.util.function.Consumer;
 
 /** Control operations are serialized on one background executor. Watch events come from P3. */
 final class Monitor implements AutoCloseable {
-    record Status(List<Path> folders, List<Path> available, String label, String detail,
-                  boolean paused, boolean committed) {}
+    record Status(List<Path> sources, Set<Path> singleFiles, List<Path> available, String label,
+                  String detail, boolean paused, boolean committed) {
+        List<Path> folders() { return sources.stream().filter(p -> !singleFiles.contains(p)).toList(); }
+    }
+    private volatile Set<Path> singleFiles = Set.of();
     private volatile long files;
     private volatile Performance.Batch lastBatch;
     private final Path db;
     final WorkspaceIndex index;
     private final Consumer<Status> listener;
-    private volatile List<Path> folders = List.of();
+    private volatile List<Path> sources = List.of();
     private volatile List<Path> available = List.of();
     private volatile boolean paused;
     private volatile long generation;
@@ -36,29 +40,37 @@ final class Monitor implements AutoCloseable {
 
     void start(boolean paused) throws IOException {
         this.paused = paused;
-        folders = index.initialize();
-        files = index.fileCount();
+        reload();
         connect();
     }
 
+    private void reload() throws IOException {
+        sources = index.initialize();
+        singleFiles = index.singleFiles();
+        files = index.fileCount();
+    }
+
     private List<Path> accessible() {
-        return folders.stream().filter(folder -> {
-            try { return new FolderScanner().root(folder).equals(folder); }
+        return sources.stream().filter(folder -> {
+            // Keep listening for recreation even when a selected file was deleted.
+            Path parent = singleFiles.contains(folder) ? folder.getParent() : folder;
+            try { return new FolderScanner().root(parent).equals(parent); }
             catch (IOException | SecurityException e) { return false; }
         }).toList();
     }
 
     private void report(String label, boolean committed) {
-        listener.accept(new Status(folders, available, label, detail, paused, committed));
+        listener.accept(new Status(sources, singleFiles, available, label, detail, paused, committed));
     }
 
     private String idle() {
-        if (folders.isEmpty()) return "Ready";
+        if (sources.isEmpty()) return "Ready";
         if (paused) return "Monitoring paused";
-        int missing = folders.size() - available.size();
-        String watched = "Watching " + available.size() + (available.size() == 1 ? " folder" : " folders");
+        int missing = sources.size() - available.size();
+        String kind = singleFiles.isEmpty() ? "folder" : singleFiles.size() == sources.size() ? "file" : "source";
+        String watched = "Watching " + available.size() + " " + kind + (available.size() == 1 ? "" : "s");
         if (missing == 0) return watched;
-        return available.isEmpty() ? "Folder unavailable" : watched + " · " + missing + " unavailable";
+        return available.isEmpty() ? "Source unavailable" : watched + " · " + missing + " unavailable";
     }
 
     private void disconnect() throws IOException {
@@ -100,7 +112,7 @@ final class Monitor implements AutoCloseable {
             record(r, event.indexedFiles(), event.durationMillis());
             boolean changed = r.added() + r.changed() + r.deleted() > 0;
             report(event.state() == IndexingService.State.WATCHING ? idle() : "Indexing…", event.initial() || changed);
-        });
+        }, singleFiles);
         service.start();
     }
 
@@ -118,21 +130,47 @@ final class Monitor implements AutoCloseable {
         var paths = new ArrayList<Path>();
         for (Path chosen : selections) {
             var folder = new FolderScanner().root(chosen);
-            if (folder.getFileName() == null || FolderScanner.excludedDirectory(folder.getFileName())) {
+            if (folder.getFileName() == null || FolderScanner.excludedDirectory(folder.getFileName()))
                 throw new IOException("Choose a project or notes folder outside hidden and build directories.");
-            }
-            for (Path p : folders) {
-                if (p.startsWith(folder) || folder.startsWith(p) || Files.exists(p) && Files.isSameFile(p, folder)) {
-                    throw new IOException("This folder overlaps an indexed folder.");
-                }
-            }
             paths.add(folder);
+        }
+        register(paths, false);
+    }
+
+    List<Path> addFiles(List<Path> selections) throws IOException {
+        var paths = new LinkedHashSet<Path>();
+        for (Path chosen : selections) {
+            if (!Files.isRegularFile(chosen, LinkOption.NOFOLLOW_LINKS) || !Files.isReadable(chosen)
+                    || !FolderScanner.supported(chosen))
+                throw new IOException("Choose readable PDF, Java, TXT or Markdown files without symbolic links.");
+            Path file = chosen.toRealPath();
+            if (!FolderScanner.supported(file) || !Files.isReadable(file.getParent()))
+                throw new IOException("Cannot monitor this file. Check permissions.");
+            if (sources.stream().anyMatch(file::startsWith)) continue;
+            if (file.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".pdf")) {
+                int limit = PdfLimits.configured().maxMiB();
+                if (Files.size(file) > limit * 1024L * 1024) throw new IOException("PDF exceeds " + limit + " MiB.");
+            }
+            paths.add(file);
+        }
+        var added = List.copyOf(paths);
+        if (added.isEmpty()) throw new IOException("Already covered by a selected file or folder.");
+        register(added, true);
+        return added;
+    }
+
+    private void register(List<Path> paths, boolean single) throws IOException {
+        for (Path path : paths) {
+            for (Path p : sources) {
+                if (p.startsWith(path) || path.startsWith(p) || Files.exists(p) && Files.isSameFile(p, path))
+                    throw new IOException("Overlapping source. Remove the existing selection first.");
+            }
         }
         disconnect();
         try {
-            index.register(paths);
-            folders = index.initialize();
-            files = index.fileCount();
+            if (single) index.registerFiles(paths);
+            else index.register(paths);
+            reload();
         } finally { connect(); }
         if (paused) for (Path path : paths) refresh(path);
     }
@@ -142,8 +180,7 @@ final class Monitor implements AutoCloseable {
         try {
             detail = "";
             index.remove(folder);
-            folders = index.initialize();
-            files = index.fileCount();
+            reload();
         } finally { connect(); }
     }
 
@@ -157,7 +194,7 @@ final class Monitor implements AutoCloseable {
     void refresh(Path selected) throws IOException {
         check();
         var targets = selected == null ? available : List.of(selected);
-        if (!available.containsAll(targets) || targets.isEmpty()) throw new IOException("Folder unavailable.");
+        if (!available.containsAll(targets) || targets.isEmpty()) throw new IOException("Source unavailable.");
         if (!paused) {
             if (service == null) connect();
             else for (Path root : targets) service.refresh(root);
@@ -167,7 +204,7 @@ final class Monitor implements AutoCloseable {
         var stats = new IndexingStats();
         try (var writer = new DatabaseWriter(db, IndexingConfig.defaults(), stats)) {
             for (Path root : targets) {
-                var r = writer.refresh(root);
+                var r = writer.submit(new DatabaseWriter.Batch(root, 0, Map.of(), () -> true), singleFiles.contains(root));
                 record(r, stats.snapshot().indexedFiles(), stats.snapshot().durationMillis());
             }
         } finally { report(idle(), true); }

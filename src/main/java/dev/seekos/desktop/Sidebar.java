@@ -52,19 +52,22 @@ final class Sidebar {
                 menu.getChildren().add(new StackPane(b, count));
             } else menu.getChildren().add(b);
         }
-        var add = tool("plus", "Add folder", app.dialogs::add);
-        content.getChildren().addAll(menu, css(row(5, grow(label("F O L D E R S", "section")), add), "sectionRow"));
+        var add = tool("plus", "Add folder or files", app.dialogs::addSource);
+        content.getChildren().addAll(menu, css(row(5, grow(label("S O U R C E S", "section")), add), "sectionRow"));
         int index = 0;
         var folders = new VBox(3);
-        for (Path path : app.current.folders()) {
+        for (Path path : app.current.sources()) {
             String name = path.getFileName() == null ? path.toString() : path.getFileName().toString();
             boolean missing = !app.current.available().contains(path);
-            var b = nav(name + (missing ? " · Offline" : ""), "folder", () -> app.choose(Scope.SEARCH, path),
+            boolean single = app.current.singleFiles().contains(path);
+            String kind = single ? "file" : "folder";
+            String glyph = single ? (name.toLowerCase(java.util.Locale.ROOT).endsWith(".pdf") ? "pdf" : "txtfile") : "folder";
+            var b = nav(name + (missing ? " · Offline" : ""), glyph, () -> app.choose(Scope.SEARCH, path),
                     path.equals(app.folder));
             css(b, "folderNav f" + index++ % 3);
-            tip(b, path.toString() + "\nRight-click for folder actions");
-            b.setContextMenu(new ContextMenu(item("Show folder path", () -> app.dialogs.folder(path)),
-                    item("Copy folder path", () -> app.copy(path.toString())), item("Refresh folder", () -> app.refresh(path)),
+            tip(b, path.toString() + "\nRight-click for " + kind + " actions");
+            b.setContextMenu(new ContextMenu(item("Show " + kind + " path", () -> app.dialogs.folder(path)),
+                    item("Copy " + kind + " path", () -> app.copy(path.toString())), item("Refresh " + kind, () -> app.refresh(path)),
                     item("Remove from index…", () -> app.dialogs.remove(path))));
             folders.getChildren().add(b);
         }

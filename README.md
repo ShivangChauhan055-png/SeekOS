@@ -2,9 +2,9 @@
   <img src="src/main/resources/desktop/SeekOS.png" width="72" alt="">
 </p>
 <h1 align="center">SeekOS</h1>
-<p align="center"><strong>Search Java code, notes and PDFs across folders, offline.</strong></p>
+<p align="center"><strong>Search Java code, notes and PDFs in selected files and folders, offline.</strong></p>
 <p align="center">
-  <a href="https://github.com/ShivangChauhan055-png/SeekOS/releases/tag/v1.0.0"><strong>Download v1.0.0</strong></a> ·
+  <a href="https://github.com/ShivangChauhan055-png/SeekOS/releases/latest"><strong>Download latest</strong></a> ·
   <a href="#try-the-demo">Try the demo</a> ·
   <a href="#how-search-works">Architecture</a> ·
   <a href="#benchmarks">Benchmarks</a> ·
@@ -17,13 +17,13 @@ You remember calling `getOrDefault` somewhere in your practice solutions. Which 
 
 ## Install
 
-[Open the v1.0.0 release](https://github.com/ShivangChauhan055-png/SeekOS/releases/tag/v1.0.0) and choose one package under **Assets**. The desktop packages include Java 21 and JavaFX.
+[Open the latest release](https://github.com/ShivangChauhan055-png/SeekOS/releases/latest) and choose one package under **Assets**. The desktop packages include Java 21 and JavaFX.
 
 | Platform | Installer | Portable alternative |
 | --- | --- | --- |
-| Windows x64 | [Setup EXE](https://github.com/ShivangChauhan055-png/SeekOS/releases/download/v1.0.0/SeekOS-1.0.0-windows-x64-setup.exe) or [MSI](https://github.com/ShivangChauhan055-png/SeekOS/releases/download/v1.0.0/SeekOS-1.0.0-windows-x64-setup.msi) | [ZIP](https://github.com/ShivangChauhan055-png/SeekOS/releases/download/v1.0.0/SeekOS-1.0.0-windows-x64-app-image.zip) |
-| macOS on Apple Silicon | [DMG](https://github.com/ShivangChauhan055-png/SeekOS/releases/download/v1.0.0/SeekOS-1.0.0-macos-arm64.dmg) | [App bundle](https://github.com/ShivangChauhan055-png/SeekOS/releases/download/v1.0.0/SeekOS-1.0.0-macos-arm64-app-image.tar.gz) |
-| Linux x86_64 | [Debian / Ubuntu](https://github.com/ShivangChauhan055-png/SeekOS/releases/download/v1.0.0/SeekOS-1.0.0-linux-x86_64.deb) or [Fedora](https://github.com/ShivangChauhan055-png/SeekOS/releases/download/v1.0.0/SeekOS-1.0.0-linux-x86_64.rpm) | [Tar archive](https://github.com/ShivangChauhan055-png/SeekOS/releases/download/v1.0.0/SeekOS-1.0.0-linux-x86_64-app-image.tar.gz) |
+| Windows x64 | [Setup EXE](https://github.com/ShivangChauhan055-png/SeekOS/releases/download/v1.1.0/SeekOS-1.1.0-windows-x64-setup.exe) or [MSI](https://github.com/ShivangChauhan055-png/SeekOS/releases/download/v1.1.0/SeekOS-1.1.0-windows-x64-setup.msi) | [ZIP](https://github.com/ShivangChauhan055-png/SeekOS/releases/download/v1.1.0/SeekOS-1.1.0-windows-x64-app-image.zip) |
+| macOS on Apple Silicon | [DMG](https://github.com/ShivangChauhan055-png/SeekOS/releases/download/v1.1.0/SeekOS-1.1.0-macos-arm64.dmg) | [App bundle](https://github.com/ShivangChauhan055-png/SeekOS/releases/download/v1.1.0/SeekOS-1.1.0-macos-arm64-app-image.tar.gz) |
+| Linux x86_64 | [Debian / Ubuntu](https://github.com/ShivangChauhan055-png/SeekOS/releases/download/v1.1.0/SeekOS-1.1.0-linux-x86_64.deb) or [Fedora](https://github.com/ShivangChauhan055-png/SeekOS/releases/download/v1.1.0/SeekOS-1.1.0-linux-x86_64.rpm) | [Tar archive](https://github.com/ShivangChauhan055-png/SeekOS/releases/download/v1.1.0/SeekOS-1.1.0-linux-x86_64-app-image.tar.gz) |
 
 Use the matching `SHA256SUMS.txt` file to check your download. These packages have no verified publisher signature or Apple notarization. Keep OS protections enabled. See [installation, system requirements and removal](docs/INSTALL.md) or [build from source](#build-from-source).
 
@@ -39,7 +39,18 @@ In an empty library, select **Try demo**. SeekOS adds nine sample files in three
 | `binary search` | Six matches. With relevance sorting, `BinarySearch.java` comes first at line 3. |
 | `deadlock type:pdf` | The matching text on page 3 of `Algorithms.pdf`. |
 
-Select a result for a preview. Press **Enter** to open the reader. To search your own files, use **+** beside **Folders**.
+Select a result for a preview. Press **Enter** to open the reader. To search your own files, use **+** beside **Sources**.
+
+### Search one PDF
+
+Choose **Add files**, select your PDF and confirm. With one new file, search is scoped to that file automatically. Try a topic like `deadlock` to jump to a matching page. Select **Search** in the sidebar to return to all sources.
+
+- Select one or more PDF, Java, TXT or Markdown files. Only selected paths are indexed. **Add folder** still includes supported files in subfolders.
+- File selections persist across restarts. SeekOS listens for changes in the parent directory and filters events to the selected names. A new name requires a new selection.
+- Right-click a source to refresh or remove it. Removal keeps the original file. Files already covered by a selected folder are skipped. Remove overlapping selections before adding their whole folder.
+- Use an unlocked PDF with selectable text. The default limits include 32 MiB and 300 pages. Scans require external OCR.
+
+Individual file selection requires SeekOS v1.1.0 or later. The v1.0.0 installers support folders only.
 
 <details>
 <summary><strong>See the PDF reader in light mode</strong></summary>
@@ -60,7 +71,7 @@ Select a result for a preview. Press **Enter** to open the reader. To search you
 
 ```mermaid
 flowchart TD
-    A["Selected folders"] --> B["Initial scan and file watcher"]
+    A["Selected files and folders"] --> B["Initial scan and file watcher"]
     B --> C["Bounded queue and parser workers"]
     C --> D["Single SQLite writer"]
     D --> E["Inverted index and Java symbols"]
@@ -69,13 +80,13 @@ flowchart TD
     G -->|Miss| E
     E --> H["Matching files and pages"]
     G -->|Hit| H
-    H --> I["Folder filters and ranking"]
+    H --> I["Source filters and ranking"]
     I --> J["Line or page preview"]
 ```
 
 **Indexing.** Java NIO watches the folders you select. Workers parse Java syntax, extract PDF text by page and tokenize notes. A single writer commits updates to SQLite. The index persists across restarts.
 
-**Keeping results fresh.** A search can start before a file edit and finish after it. SeekOS tracks index revisions so an old query cannot put stale results back into the cache after a commit. The desktop applies folder and file-type filters to cached matches before ranking.
+**Keeping results fresh.** A search can start before a file edit and finish after it. SeekOS tracks index revisions so an old query cannot put stale results back into the cache after a commit. The desktop applies source and file-type filters to cached matches before ranking.
 
 **Inspecting performance.** The dashboard reports indexed files, query latency and cache hits. Disable search history to bypass the desktop cache as well.
 
@@ -139,7 +150,7 @@ The first command should print `Algorithms.txt:1`. Stop the watcher with **Ctrl 
 
 ## Privacy
 
-Search runs locally without an account. The SQLite index, extracted text, file paths, preferences and optional history are **unencrypted**. Choose folders accordingly. Removing a folder from the library leaves the original files on disk. A disconnected folder may still show earlier matches.
+Search runs locally without an account. The SQLite index, extracted text, file paths, preferences and optional history are **unencrypted**. Choose files and folders accordingly. Removing a source from the library leaves the original files on disk. A disconnected folder may still show earlier matches.
 
 ## Engineering notes
 

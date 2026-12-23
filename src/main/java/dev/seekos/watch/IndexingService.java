@@ -24,6 +24,7 @@ public final class IndexingService implements AutoCloseable {
     private final IndexingConfig config;
     private final Path database;
     private final List<Path> directories;
+    private final Set<Path> singleFiles;
     private final Consumer<String> listener;
     private final IndexingStats stats = new IndexingStats();
     private final CountDownLatch done = new CountDownLatch(1);
@@ -47,6 +48,12 @@ public final class IndexingService implements AutoCloseable {
 
     public IndexingService(List<Path> roots, Path database, IndexingConfig config, Consumer<String> listener,
                            Consumer<Commit> commits) {
+        this(roots, database, config, listener, commits, Set.of());
+    }
+
+    public IndexingService(List<Path> roots, Path database, IndexingConfig config, Consumer<String> listener,
+                           Consumer<Commit> commits, Set<Path> singleFiles) {
+        this.singleFiles = Set.copyOf(singleFiles);
         this.commits = commits;
         if (roots.isEmpty()) throw new IllegalArgumentException("Select at least one folder.");
         this.directories = List.copyOf(roots);
@@ -74,8 +81,11 @@ public final class IndexingService implements AutoCloseable {
         var scanner = new FolderScanner();
         List<Path> paths = new ArrayList<>();
         for (Path path : directories) {
-            Path root = scanner.root(path);
-            if (root.getFileName() != null && FolderScanner.excludedDirectory(root.getFileName())) {
+            boolean single = singleFiles.contains(path);
+            Path root = single ? path : scanner.root(path);
+            if (single && (!FolderScanner.supported(path) || !scanner.root(path.getParent()).equals(path.getParent())))
+                throw new IOException("Selected file location changed.");
+            if (!single && root.getFileName() != null && FolderScanner.excludedDirectory(root.getFileName())) {
                 throw new IOException("Cannot watch an excluded directory.");
             }
             if (paths.stream().anyMatch(p -> p.startsWith(root) || root.startsWith(p))) {
@@ -96,7 +106,7 @@ public final class IndexingService implements AutoCloseable {
             events = buffer;
             try (var writer = new DatabaseWriter(db, config, stats);
                  var watcher = new DirectoryWatcher(db, buffer, stats)) {
-                for (Path root : roots) watcher.register(root);
+                for (Path root : roots) register(watcher, root);
                 Thread receiver = Thread.ofPlatform().name("seekos-events").daemon().start(() -> {
                     try {
                         watcher.listen();
@@ -123,6 +133,11 @@ public final class IndexingService implements AutoCloseable {
         }
     }
 
+    private void register(DirectoryWatcher watcher, Path source) throws IOException {
+        if (singleFiles.contains(source)) watcher.registerFile(source);
+        else watcher.register(source);
+    }
+
     private void monitor(List<Path> roots, EventBuffer buffer, DirectoryWatcher watcher, DatabaseWriter writer)
             throws InterruptedException, IOException {
         Set<Path> initial = new HashSet<>(roots);
@@ -134,8 +149,8 @@ public final class IndexingService implements AutoCloseable {
             state = State.INDEXING;
             listener.accept(batch.full() ? "INDEXING full" : "INDEXING changes");
             try {
-                if (batch.full()) watcher.register(root);
-                var result = writer.submit(batch);
+                if (batch.full()) register(watcher, root);
+                var result = writer.submit(batch, singleFiles.contains(root));
                 failures.remove(root);
                 buffer.finished(batch);
                 boolean first = initial.remove(root);

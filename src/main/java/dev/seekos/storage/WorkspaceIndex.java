@@ -17,18 +17,24 @@ public final class WorkspaceIndex {
 
     public WorkspaceIndex(Path database) { this.database = database.toAbsolutePath().normalize(); }
 
-    public record Hit(Path root, Path relative, SearchResult result) {
+    public record Hit(Path root, Path relative, SearchResult result, boolean singleFile) {
+        public Hit(Path root, Path relative, SearchResult result) {
+            this(root, relative, result, false);
+        }
+
         public Hit {
-            if (!root.isAbsolute() || relative.isAbsolute() || relative.getRoot() != null ||
+            if ((singleFile && !relative.equals(root.getFileName())) || !root.isAbsolute() ||
+                    relative.isAbsolute() || relative.getRoot() != null ||
                     !relative.normalize().equals(relative) || relative.startsWith("..") ||
                     relative.toString().isBlank()) throw new IllegalArgumentException("Invalid indexed path.");
         }
 
-        public Path path() { return root.resolve(relative); }
+        public Path path() { return singleFile ? root : root.resolve(relative); }
         public String name() { return relative.getFileName().toString(); }
         public String parent() {
-            Path folder = root.getFileName();
-            String base = folder == null ? root.toString() : folder.toString();
+            Path directory = singleFile ? root.getParent() : root;
+            Path folder = directory.getFileName();
+            String base = folder == null ? directory.toString() : folder.toString();
             return relative.getParent() == null ? base : base + " / " +
                     relative.getParent().toString().replace(relative.getFileSystem().getSeparator(), " / ");
         }
@@ -85,16 +91,41 @@ public final class WorkspaceIndex {
         return transaction(true, db -> List.copyOf(roots(db).values()));
     }
 
-    public void register(List<Path> folders) throws IOException {
+    // A direct source owns one catalog ID, even when several files share a parent.
+    // Persist the kind separately so a missing file can never turn into a recursive scan.
+    private Set<Path> singleFiles(Connection db) throws SQLException {
+        if (scalar(db, "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name='file_sources'") == 0)
+            return Set.of();
+        var paths = new HashSet<Path>();
+        try (var sql = db.createStatement();
+             var rows = sql.executeQuery("SELECT path FROM folders JOIN file_sources ON folders.id=file_sources.folder_id")) {
+            while (rows.next()) paths.add(Path.of(rows.getString(1)));
+        }
+        return Set.copyOf(paths);
+    }
+
+    public Set<Path> singleFiles() throws IOException { return transaction(false, this::singleFiles); }
+
+    public void register(List<Path> folders) throws IOException { register(folders, false); }
+
+    public void registerFiles(List<Path> paths) throws IOException { register(paths, true); }
+
+    private void register(List<Path> folders, boolean single) throws IOException {
         transaction(true, db -> {
             var current = new ArrayList<>(roots(db).values());
-            try (var sql = db.prepareStatement("INSERT INTO folders(path) VALUES(?)")) {
+            try (var schema = db.createStatement()) {
+                schema.executeUpdate("CREATE TABLE IF NOT EXISTS file_sources (" +
+                        "folder_id INTEGER PRIMARY KEY REFERENCES folders(id) ON DELETE CASCADE)");
+            }
+            try (var sql = db.prepareStatement("INSERT INTO folders(path) VALUES(?)");
+                 var mark = db.prepareStatement("INSERT INTO file_sources(folder_id) VALUES(last_insert_rowid())")) {
                 for (var folder : folders) {
                     if (current.stream().anyMatch(p -> p.startsWith(folder) || folder.startsWith(p))) {
                         throw new IOException("Choose a folder outside the existing folders.");
                     }
                     sql.setString(1, folder.toString());
                     sql.executeUpdate();
+                    if (single) mark.executeUpdate();
                     current.add(folder);
                 }
             }
@@ -121,15 +152,17 @@ public final class WorkspaceIndex {
         return transaction(false, db -> {
             var missing = new HashSet<>(identities);
             var folders = roots(db).values();
+            var direct = singleFiles(db);
             try (var check = db.prepareStatement("""
                     SELECT 1 FROM files f JOIN folders d ON f.folder_id=d.id
                     WHERE d.path=? AND f.relative_path=?
                     """)) {
                 for (Path path : identities) {
                     for (Path root : folders) {
-                        if (!path.startsWith(root)) continue;
+                        boolean file = direct.contains(root);
+                        if (file ? !path.equals(root) : !path.startsWith(root)) continue;
                         check.setString(1, root.toString());
-                        check.setString(2, root.relativize(path).toString());
+                        check.setString(2, (file ? path.getFileName() : root.relativize(path)).toString());
                         try (var rows = check.executeQuery()) {
                             if (rows.next()) missing.remove(path);
                         }
@@ -160,6 +193,7 @@ public final class WorkspaceIndex {
         return transaction(false, db -> {
             var roots = roots(db);
             if (roots.isEmpty()) return List.of();
+            var direct = singleFiles(db);
             var engine = new IndexedSearch(db, 2);
             var results = new ArrayList<SearchResult>();
             if (catalog) {
@@ -177,7 +211,7 @@ public final class WorkspaceIndex {
                     if (root == null || path.getNameCount() < 2) throw new IOException("Invalid folder identity.");
                     path = path.subpath(1, path.getNameCount());
                 }
-                hits.add(new Hit(root, path, result));
+                hits.add(new Hit(root, path, result, direct.contains(root)));
             }
             return List.copyOf(hits);
         });

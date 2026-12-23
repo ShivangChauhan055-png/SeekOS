@@ -40,11 +40,13 @@ public final class DatabaseWriter implements AutoCloseable {
         return submit(new Batch(directory, 0, Map.of(), () -> true));
     }
 
-    public synchronized IndexStore.Refresh submit(Batch batch) throws IOException {
+    public IndexStore.Refresh submit(Batch batch) throws IOException { return submit(batch, false); }
+
+    public synchronized IndexStore.Refresh submit(Batch batch, boolean singleFile) throws IOException {
         if (writer.isShutdown()) throw new IOException("Writer stopped.");
         Future<IndexStore.Refresh> result;
         try {
-            result = writer.submit(() -> new FolderRefresh(database, pipeline, stats).run(batch));
+            result = writer.submit(() -> new FolderRefresh(database, pipeline, stats).run(batch, singleFile));
             try {
                 return result.get();
             } catch (InterruptedException e) {
