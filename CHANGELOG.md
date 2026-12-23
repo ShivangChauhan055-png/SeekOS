@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0
+
+- Add one or more PDFs, Java files, text files or Markdown notes without indexing the rest of their folder.
+- Search a single newly added file immediately. Return to all sources from the sidebar.
+- Remember individual selections across restarts and update results when selected files change.
+- Refresh or remove a source from the sidebar while keeping the original files on disk.
+
 ## 1.0.0
 
 - Search Java source, UTF-8 notes and text PDFs across folders using local SQLite postings, Java syntax filters and live reconciliation.

@@ -4,7 +4,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>dev.seekos</groupId>
   <artifactId>seekos</artifactId>
-  <version>1.0.0</version>
+  <version>1.1.0</version>
   <name>SeekOS</name>
   <properties>
     <seekos.distribution>false</seekos.distribution>

@@ -6,6 +6,7 @@ import javafx.scene.*;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
 import javafx.stage.DirectoryChooser;
+import javafx.stage.FileChooser;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -105,13 +106,13 @@ final class Dialogs {
         status.setWrapText(true);
         status.setMaxWidth(388);
         body.getChildren().add(status);
-        option("Manage folders", "" + app.current.folders().size(), false, this::folders);
+        option("Manage sources", "" + app.current.sources().size(), false, this::folders);
         var b = option("Live monitoring", "", false, app::toggleWatch);
         watch = (Label)((HBox)b.getGraphic()).getChildren().getLast();
-        b.setDisable(app.current.folders().isEmpty());
+        b.setDisable(app.current.sources().isEmpty());
         status();
-        option("Refresh all folders", "Refresh", false, () -> { close(); app.refresh(null); })
-                .setDisable(app.current.folders().isEmpty());
+        option("Refresh all sources", "Refresh", false, () -> { close(); app.refresh(null); })
+                .setDisable(app.current.sources().isEmpty());
         section("Privacy");
         option("Save search history", app.state.recordHistory ? "On" : "Off", false, () -> {
             app.state.recordHistory = !app.state.recordHistory;
@@ -165,15 +166,47 @@ final class Dialogs {
             option(List.of("Search", "Starred", "Recent").get(scope.ordinal()), "", app.scope == scope,
                     () -> { close(); app.choose(scope, null); });
         }
-        section("Folders");
-        for (Path root : app.current.folders()) option(root.getFileName().toString(), "", root.equals(app.folder),
+        section("Sources");
+        for (Path root : app.current.sources()) option(root.getFileName().toString(), "", root.equals(app.folder),
                 () -> { close(); app.choose(SearchView.Scope.SEARCH, root); });
         option("Add folder", "+", false, this::add);
+        option("Add files", "+", false, this::addFiles);
         for (String q : app.state.history.stream().limit(3).toList()) {
             option(q, "Recent", false, () -> { close(); app.query(q); });
         }
         option("Shortcuts", "", false, this::shortcuts);
         option("Settings", "", false, this::settings);
+    }
+
+    void addSource() {
+        open("Add to SeekOS");
+        option("Add folder", "Include subfolders", false, this::add);
+        option("Add files", "PDF, Java, TXT, MD", false, this::addFiles);
+    }
+
+    void addFiles() {
+        var chooser = new FileChooser();
+        chooser.setTitle("Add files to SeekOS");
+        chooser.getExtensionFilters().addAll(
+                new FileChooser.ExtensionFilter("Supported files", "*.pdf", "*.PDF", "*.java", "*.JAVA",
+                        "*.txt", "*.TXT", "*.md", "*.MD"),
+                new FileChooser.ExtensionFilter("PDF documents", "*.pdf", "*.PDF"),
+                new FileChooser.ExtensionFilter("All files", "*"));
+        var chosen = chooser.showOpenMultipleDialog(app.stage);
+        if (chosen == null || chosen.isEmpty()) return;
+        confirmFiles(chosen.stream().map(java.io.File::toPath).toList());
+    }
+
+    void confirmFiles(List<Path> paths) {
+        open(paths.size() == 1 ? "Index this file?" : "Index " + paths.size() + " files?");
+        info("Only selected files are indexed. SeekOS watches their paths for changes and stores unencrypted text locally.");
+        if (paths.stream().anyMatch(p -> p.toString().toLowerCase(java.util.Locale.ROOT).endsWith(".pdf"))) {
+            var limits = dev.seekos.extract.PdfLimits.configured();
+            info("For PDF search, choose an unlocked document with selectable text (up to "
+                    + limits.maxMiB() + " MiB and " + limits.maxPages() + " pages).");
+        }
+        for (Path path : paths) info(path.toString());
+        action("Add files", () -> { close(); app.addFiles(paths); });
     }
 
     void add() {
@@ -188,28 +221,30 @@ final class Dialogs {
     }
 
     private void folders() {
-        open("Manage folders");
-        for (Path path : app.current.folders()) {
+        open("Manage sources");
+        for (Path path : app.current.sources()) {
             var b = option(path.toString(), app.current.available().contains(path) ? "Manage" : "Offline", false, () -> folder(path));
             tip(b, path.toString());
         }
         action("Add folder", this::add);
+        action("Add files", this::addFiles);
         option("Back to settings", "", false, this::settings);
     }
 
     void folder(Path path) {
-        open("Folder details");
+        boolean single = app.current.singleFiles().contains(path);
+        open(single ? "File details" : "Folder details");
         info(path.toString());
-        option("Search this folder", "", false, () -> { close(); app.choose(SearchView.Scope.SEARCH, path); });
+        option(single ? "Search this file" : "Search this folder", "", false, () -> { close(); app.choose(SearchView.Scope.SEARCH, path); });
         option("Copy path", "", false, () -> app.copy(path.toString()));
-        option("Refresh folder", "", false, () -> { close(); app.refresh(path); });
+        option(single ? "Refresh file" : "Refresh folder", "", false, () -> { close(); app.refresh(path); });
         option("Remove from index…", "", false, () -> remove(path));
     }
 
     void remove(Path path) {
         open("Remove from SeekOS?");
         info(path.toString());
-        info("This removes the folder’s index, stars and recent file references. The original files stay on disk.");
+        info("This removes the selected source from the index, stars and recent files. Originals stay on disk.");
         option("Cancel", "", false, this::close);
         action("Remove from index", () -> { close(); app.remove(path); });
     }
@@ -218,9 +253,9 @@ final class Dialogs {
 
     private void filterOptions() {
         open("Filters");
-        section("Folder");
-        option("All folders", "", selected == null, () -> { selected = null; filterOptions(); });
-        for (Path root : app.current.folders()) {
+        section("Source");
+        option("All sources", "", selected == null, () -> { selected = null; filterOptions(); });
+        for (Path root : app.current.sources()) {
             var b = option(root.getFileName().toString(), "", root.equals(selected), () -> { selected = root; filterOptions(); });
             tip(b, root.toString());
         }

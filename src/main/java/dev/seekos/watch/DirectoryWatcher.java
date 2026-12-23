@@ -19,6 +19,7 @@ final class DirectoryWatcher implements AutoCloseable {
     private record Directory(Path root, Path path) {}
     private final WatchService watch;
     private final Map<WatchKey, Directory> keys = new ConcurrentHashMap<>();
+    private final Map<WatchKey, Set<Path>> selected = new ConcurrentHashMap<>();
     private final Path database;
     private final EventBuffer buffer;
     private final IndexingStats stats;
@@ -28,6 +29,14 @@ final class DirectoryWatcher implements AutoCloseable {
         this.buffer = buffer;
         this.stats = stats;
         watch = FileSystems.getDefault().newWatchService();
+    }
+
+    // Siblings share one watch key. Never traverse the parent or enqueue unselected files.
+    void registerFile(Path file) throws IOException {
+        Path parent = file.getParent();
+        if (!new FolderScanner().root(parent).equals(parent)) throw new IOException("File location changed.");
+        WatchKey key = parent.register(watch, ENTRY_CREATE, ENTRY_MODIFY, ENTRY_DELETE);
+        selected.computeIfAbsent(key, k -> ConcurrentHashMap.newKeySet()).add(file);
     }
 
     void register(Path root) throws IOException {
@@ -59,7 +68,19 @@ final class DirectoryWatcher implements AutoCloseable {
             while (!Thread.currentThread().isInterrupted()) {
                 WatchKey key = watch.take();
                 Directory dir = keys.get(key);
+                Set<Path> files = selected.get(key);
                 for (WatchEvent<?> event : key.pollEvents()) {
+                    if (files != null) {
+                        if (event.kind() == OVERFLOW) files.forEach(buffer::rescan);
+                        else {
+                            Path file = ((Path) key.watchable()).resolve((Path) event.context()).normalize();
+                            if (files.contains(file)) {
+                                stats.event(event.count());
+                                buffer.rescan(file);
+                            }
+                        }
+                        continue;
+                    }
                     if (dir == null) continue;
                     stats.event(event.count());
                     if (event.kind() == OVERFLOW) buffer.rescan(dir.root());
@@ -67,6 +88,10 @@ final class DirectoryWatcher implements AutoCloseable {
                 }
                 if (!key.reset()) {
                     keys.remove(key);
+                    if (files != null) {
+                        selected.remove(key);
+                        files.forEach(buffer::rescan);
+                    }
                     if (dir != null) buffer.rescan(dir.root());
                 }
             }
@@ -104,5 +129,6 @@ final class DirectoryWatcher implements AutoCloseable {
     @Override public void close() throws IOException {
         watch.close();
         keys.clear();
+        selected.clear();
     }
 }

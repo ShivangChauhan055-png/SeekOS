@@ -14,10 +14,10 @@ final class FileAccess {
 
     Path resolve(Hit hit) throws IOException {
         Path path = hit.path();
-        if (!roots.contains(hit.root()) || !path.startsWith(hit.root())) throw new IOException("Folder removed.");
-        FolderScanner.checkParents(hit.root(), path);
+        if (!roots.contains(hit.root()) || !path.startsWith(hit.root())) throw new IOException("Source removed.");
+        FolderScanner.checkParents(hit.singleFile() ? path.getParent() : hit.root(), path);
         if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) || !Files.isReadable(path)
-                || !path.toRealPath().equals(path)) throw new IOException("Source unavailable. Check the folder and refresh.");
+                || !path.toRealPath().equals(path)) throw new IOException("Source unavailable. Check permissions and refresh.");
         return path;
     }
 

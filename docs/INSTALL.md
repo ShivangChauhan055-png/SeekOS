@@ -4,13 +4,13 @@ Use only a package built for your CPU and operating system. This is an unsigned 
 
 ## macOS · Apple Silicon
 
-Build on a native arm64 Mac with the [packaging guide](PACKAGING.md). For an approved artifact, verify the hash, open `SeekOS-1.0.0-macos-arm64.dmg`, then drag SeekOS.app to Applications. Launch from Finder. The portable alternative is the extracted .app bundle. Keep the whole bundle together. No Developer ID or notarization is supplied. Gatekeeper can block an unsigned download. If blocked, stop and use a trusted locally built image or obtain an approved signed build. Do not change global security settings.
+Build on a native arm64 Mac with the [packaging guide](PACKAGING.md). For an approved artifact, verify the hash, open `SeekOS-1.1.0-macos-arm64.dmg`, then drag SeekOS.app to Applications. Launch from Finder. The portable alternative is the extracted .app bundle. Keep the whole bundle together. No Developer ID or notarization is supplied. Gatekeeper can block an unsigned download. If blocked, stop and use a trusted locally built image or obtain an approved signed build. Do not change global security settings.
 
 Quit the application and eject the mounted disk image. To uninstall, move only the installed SeekOS.app to Trash. The profile is separate in `~/Library/Application Support/SeekOS`.
 
 ## Windows · x64
 
-Choose **one** of `SeekOS-1.0.0-windows-x64-setup.exe` or `SeekOS-1.0.0-windows-x64-setup.msi`. Run the wizard under your own account. Use the Start menu and optional desktop shortcut. For a portable build extract the complete app-image ZIP and launch `SeekOS\SeekOS.exe`. The EXE inside that folder starts the app. Keep app and runtime directories beside it. SmartScreen may warn about an unknown publisher. Check the source and hash. Stop if your policy blocks execution.
+Choose **one** of `SeekOS-1.1.0-windows-x64-setup.exe` or `SeekOS-1.1.0-windows-x64-setup.msi`. Run the wizard under your own account. Use the Start menu and optional desktop shortcut. For a portable build extract the complete app-image ZIP and launch `SeekOS\SeekOS.exe`. The EXE inside that folder starts the app. Keep app and runtime directories beside it. SmartScreen may warn about an unknown publisher. Check the source and hash. Stop if your policy blocks execution.
 
 Quit SeekOS. In Settings → Apps → Installed apps choose SeekOS → Uninstall, or remove only the portable extraction. Data stays in `%LOCALAPPDATA%\SeekOS`. The two installers target the same product. Test them in separate disposable Windows environments.
 
@@ -22,15 +22,15 @@ Use a graphical desktop with GTK 3, X11 or XWayland, working fonts, fontconfig, 
 
 ```sh
 destination="$(mktemp -d)"
-tar -xzf SeekOS-1.0.0-linux-x86_64-app-image.tar.gz -C "$destination"
+tar -xzf SeekOS-1.1.0-linux-x86_64-app-image.tar.gz -C "$destination"
 "$destination/SeekOS/bin/SeekOS"
 ```
 
 **Debian or Ubuntu** · From the folder containing the verified DEB
 
 ```sh
-dpkg-deb -f SeekOS-1.0.0-linux-x86_64.deb Package Version Architecture Depends
-sudo apt install ./SeekOS-1.0.0-linux-x86_64.deb
+dpkg-deb -f SeekOS-1.1.0-linux-x86_64.deb Package Version Architecture Depends
+sudo apt install ./SeekOS-1.1.0-linux-x86_64.deb
 /opt/seekos/bin/SeekOS
 ```
 
@@ -39,8 +39,8 @@ After quitting, uninstall that test installation with `sudo apt remove seekos`.
 **Fedora** · After building the RPM in the Linux job
 
 ```sh
-rpm -qpi SeekOS-1.0.0-linux-x86_64.rpm
-sudo dnf install ./SeekOS-1.0.0-linux-x86_64.rpm
+rpm -qpi SeekOS-1.1.0-linux-x86_64.rpm
+sudo dnf install ./SeekOS-1.1.0-linux-x86_64.rpm
 /opt/seekos/bin/SeekOS
 ```
 

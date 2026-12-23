@@ -249,7 +249,7 @@ final class Reader implements AutoCloseable {
         }
         var box = empty("eye", "Preview unavailable", message);
         var hit = current;
-        box.getChildren().add(button("Refresh folder", "history", () -> app.refresh(hit.root()), "outline"));
+        box.getChildren().add(button(hit.singleFile() ? "Refresh file" : "Refresh folder", "history", () -> app.refresh(hit.root()), "outline"));
         view.setCenter(box);
         view.setBottom(null);
     }
@@ -260,7 +260,7 @@ final class Reader implements AutoCloseable {
                 item("Copy file path", () -> app.copy(hit.path().toString())),
                 item("Open externally", () -> app.external(hit, false)),
                 item(MAC ? "Reveal in Finder" : "Show in folder", () -> app.external(hit, true)),
-                item("Refresh containing folder", () -> app.refresh(hit.root())));
+                item(hit.singleFile() ? "Refresh file" : "Refresh containing folder", () -> app.refresh(hit.root())));
         if (hit.equals(current) && content != null) {
             menu.getItems().add(2, item(pdf() ? "Copy page text" : "Copy complete source", () -> app.copy(content)));
             if (area != null && !area.getSelectedText().isEmpty()) menu.getItems().add(2, item("Copy selected text", this::copy));

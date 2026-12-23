@@ -46,7 +46,7 @@ final class Controller {
     final Reader reader;
     final Dialogs dialogs;
     final Performance performance;
-    Monitor.Status current = new Monitor.Status(List.of(), List.of(), "Ready", "", false, false);
+    Monitor.Status current = new Monitor.Status(List.of(), Set.of(), List.of(), "Ready", "", false, false);
     Scope scope = Scope.SEARCH;
     Sort sort = Sort.RELEVANCE;
     Path folder;
@@ -156,15 +156,16 @@ final class Controller {
         center.setTop(expanded ? null : results.header);
         center.setCenter(null);
         split.getItems().clear();
-        if (!ready || current.folders().isEmpty()) {
+        if (!ready || current.sources().isEmpty()) {
             var intro = new VBox(17, logo(57), label(ready ? "Welcome to SeekOS" : "Opening SeekOS…", "welcomeTitle"));
             intro.setAlignment(Pos.CENTER);
             if (ready) {
                 var add = button("Add folder", "plus", dialogs::add, "primary");
                 var demo = button("Try demo", "play", this::demo, "outline");
-                var buttons = row(12, add, demo);
+                var files = button("Add files", "txtfile", dialogs::addFiles, "outline");
+                var buttons = row(12, add, files, demo);
                 buttons.setAlignment(Pos.CENTER);
-                var desc = label("Choose a folder to search Java, PDFs and notes.", "secondary");
+                var desc = label("Choose files or a folder to search Java, PDFs and notes.", "secondary");
                 desc.setWrapText(true);
                 intro.getChildren().addAll(desc, buttons, label("Your files and index stay on this device.", "muted"));
             }
@@ -212,24 +213,24 @@ final class Controller {
 
     private void status(Monitor.Status next) {
         if (closed) return;
-        boolean changed = !ready || !current.folders().equals(next.folders());
+        boolean changed = !ready || !current.sources().equals(next.sources());
         ready = true;
-        for (Path old : current.folders()) if (!next.folders().contains(old)) state.forget(old);
+        for (Path old : current.sources()) if (!next.sources().contains(old)) state.forget(old);
         current = next;
-        access.authorize(next.folders());
-        if (folder != null && !next.folders().contains(folder)) folder = null;
+        access.authorize(next.sources());
+        if (folder != null && !next.sources().contains(folder)) folder = null;
         if (next.paused() != state.paused) { state.paused = next.paused(); persist(); }
         status.setText(next.label());
         var dot = css(new Region(), next.paused() || next.label().contains("failed") ? "dot off" : "dot");
         var statusRow = row(10, dot, label(next.label(), "muted"));
-        if (!next.folders().isEmpty()) statusRow.getChildren().add(icon(next.paused() ? "play" : "pause", 13));
+        if (!next.sources().isEmpty()) statusRow.getChildren().add(icon(next.paused() ? "play" : "pause", 13));
         status.setGraphic(statusRow);
         status.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
         tip(status, (next.paused() ? "Resume monitoring" : "Pause monitoring") + "\n" + next.detail());
-        status.setDisable(next.folders().isEmpty());
+        status.setDisable(next.sources().isEmpty());
         dialogs.status();
         if (changed) {
-            if (next.folders().isEmpty()) expanded = false;
+            if (next.sources().isEmpty()) expanded = false;
             layout();
             persist();
         }
@@ -261,9 +262,21 @@ final class Controller {
     }
     void refresh(Path path) { run(() -> monitor.refresh(path)); }
     void add(Path path) { run(() -> monitor.add(List.of(path))); }
+    void addFiles(List<Path> paths) {
+        run(() -> {
+            var added = monitor.addFiles(paths);
+            Platform.runLater(() -> {
+                if (closed) return;
+                choose(Scope.SEARCH, added.size() == 1 ? added.getFirst() : null);
+                results.field.clear();
+                results.focus();
+                if (added.size() < paths.size()) toast("Skipped files already in your library.");
+            });
+        });
+    }
     void remove(Path path) { run(() -> monitor.remove(path)); }
     void demo() {
-        if (!current.folders().isEmpty()) return;
+        if (!current.sources().isEmpty()) return;
         if (welcome.isDisabled()) return;
         welcome.setDisable(true);
         run(() -> {
@@ -280,7 +293,7 @@ final class Controller {
             catch (Exception e) {
                 Platform.runLater(() -> {
                     String reason = e instanceof IOException && !(e instanceof java.nio.file.FileSystemException)
-                            ? e.getMessage() : "Check the selected folder and permissions.";
+                            ? e.getMessage() : "Check the selected path and permissions.";
                     if (!ready) {
                         welcome.getChildren().setAll(empty("folder", "Cannot open the index", reason));
                         status.setText("Index unavailable");

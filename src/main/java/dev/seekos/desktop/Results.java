@@ -50,7 +50,7 @@ final class Results implements AutoCloseable {
         input.setOnMouseClicked(e -> field.requestFocus());
         field.focusedProperty().addListener((o,a,b) -> toggle(input, "focused", b));
         filter = button("Filters", "sliders", app.dialogs::filters, "outline");
-        tip(filter, "Filter folders and file types");
+        tip(filter, "Filter sources and file types");
         theme = tool("sun", "Switch theme", app::switchTheme);
         theme.setId("theme");
         header.getChildren().add(css(row(13, side, grow(input), filter, theme), "top"));
@@ -153,7 +153,11 @@ final class Results implements AutoCloseable {
                 case RECENT -> "No recent files";
                 case SEARCH -> app.current.label().startsWith("Indexing") ? "Indexing…" : "No results";
             };
-            list.setPlaceholder(empty("search", title, "Try another search or clear the filters."));
+            if (app.folder != null && app.current.singleFiles().contains(app.folder)
+                    && text.isBlank() && app.tab == 0 && title.equals("No results")) {
+                list.setPlaceholder(empty("help", "File not indexed",
+                        "Check the file, permissions and size limits, then refresh."));
+            } else list.setPlaceholder(empty("search", title, "Try another search or clear the filters."));
         }
         list.setItems(FXCollections.observableArrayList(model.hits()));
         if (selected >= 0) {
